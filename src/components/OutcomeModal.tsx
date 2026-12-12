@@ -8,9 +8,14 @@ interface OutcomeModalProps {
 
 function formatDuration(sec: number): string {
   if (sec < 60) return `${sec}s`;
-  const mins = Math.floor(sec / 60);
-  const rem = sec % 60;
-  return rem === 0 ? `${mins} min` : `${mins}m ${rem}s`;
+  const totalMins = Math.floor(sec / 60);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  const remSec = sec % 60;
+  if (hrs > 0) {
+    return mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+  }
+  return remSec === 0 ? `${mins} min` : `${mins}m ${remSec}s`;
 }
 
 export function OutcomeModal({ record, onClose }: OutcomeModalProps) {

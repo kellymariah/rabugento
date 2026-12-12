@@ -16,7 +16,15 @@ interface RequestScreenProps {
   }) => void;
 }
 
-const PRESET_MINUTES = [5, 10, 15, 30, 45, 60];
+const PRESET_MINUTES = [15, 30, 60, 120, 180, 300];
+
+function formatDurationLabel(totalMinutes: number): string {
+  const hrs = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hrs === 0) return `${mins} min`;
+  if (mins === 0) return hrs === 1 ? '1 hora' : `${hrs} horas`;
+  return `${hrs}h ${mins}m`;
+}
 
 function formatDelayLabel(sec: number): string {
   if (sec < 60) return `+${sec}s`;
@@ -30,15 +38,32 @@ export function RequestScreen({
   streak,
   onStartSession,
 }: RequestScreenProps) {
-  const [minutes, setMinutes] = useState<number>(15);
+  const [hoursInput, setHoursInput] = useState<string>('0');
+  const [minutesInput, setMinutesInput] = useState<string>('15');
   const [reasonId, setReasonId] = useState<ReasonId>('redes');
+
+  const hours = Math.min(24, Math.max(0, parseInt(hoursInput || '0', 10) || 0));
+  const mins = Math.min(59, Math.max(0, parseInt(minutesInput || '0', 10) || 0));
+  const totalMinutes = hours * 60 + mins;
+
+  const setTotalMinutes = (total: number) => {
+    const clamped = Math.min(24 * 60, Math.max(0, total));
+    setHoursInput(String(Math.floor(clamped / 60)));
+    setMinutesInput(String(clamped % 60));
+  };
 
   const selectedReason =
     REASON_OPTIONS.find((r) => r.id === reasonId) ?? REASON_OPTIONS[0];
 
+  const speechText =
+    totalMinutes >= 180
+      ? `${formatDurationLabel(totalMinutes)}?! Vai morar dentro da tela agora? Tá bom, mas passou 1 segundo eu começo a cobrar!`
+      : selectedReason.grumpyReply;
+
   const handleStartNormal = () => {
+    if (totalMinutes <= 0) return;
     onStartSession({
-      requestedSeconds: minutes * 60,
+      requestedSeconds: totalMinutes * 60,
       reasonId: selectedReason.id,
       reasonLabel: selectedReason.label,
       isDemoMode: false,
@@ -71,7 +96,7 @@ export function RequestScreen({
         <RabugentoMascot stage="idle" size={124} />
 
         <div className="mt-3 relative rounded-2xl bg-stone-800/90 border border-stone-700/70 px-4 py-3 text-sm text-stone-200 leading-snug max-w-sm">
-          “{selectedReason.grumpyReply}”
+          “{speechText}”
         </div>
       </div>
 
@@ -83,48 +108,89 @@ export function RequestScreen({
             Quanto tempo você pede?
           </h2>
           <span className="text-2xl font-bold text-amber-400 tabular-nums">
-            {minutes >= 60
-              ? `${Math.floor(minutes / 60)}h${minutes % 60 > 0 ? ` ${minutes % 60}m` : ''}`
-              : `${minutes} min`}
+            {totalMinutes > 0 ? formatDurationLabel(totalMinutes) : '0 min'}
           </span>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           {PRESET_MINUTES.map((preset) => {
-            const active = minutes === preset;
+            const active = totalMinutes === preset;
             return (
               <button
                 key={preset}
                 type="button"
-                onClick={() => setMinutes(preset)}
+                onClick={() => setTotalMinutes(preset)}
                 className={`py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
                   active
                     ? 'bg-amber-400 text-stone-950 shadow-md shadow-amber-500/20'
                     : 'bg-stone-800/80 text-stone-300 hover:bg-stone-800 border border-stone-700/60'
                 }`}
               >
-                {preset === 60 ? '1 hora' : `${preset} min`}
+                {formatDurationLabel(preset)}
               </button>
             );
           })}
         </div>
 
+        {/* Custom hours + minutes inputs */}
         <div className="pt-1">
-          <input
-            type="range"
-            min={1}
-            max={120}
-            step={1}
-            value={minutes}
-            onChange={(e) => setMinutes(Number(e.target.value))}
-            aria-label="Escolher tempo personalizado em minutos"
-            className="w-full accent-amber-400 cursor-pointer"
-          />
-          <div className="flex justify-between text-[11px] text-stone-500 mt-1">
-            <span>1 min</span>
-            <span>60 min</span>
-            <span>120 min</span>
+          <p className="text-xs text-stone-400 mb-2">
+            Ou digite o tempo que quiser (até 24h):
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex items-center justify-between rounded-xl bg-stone-800/90 border border-stone-700/80 px-3.5 py-2.5 focus-within:border-amber-400 transition">
+              <span className="text-xs font-medium text-stone-400">Horas</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={24}
+                value={hoursInput}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, '').slice(0, 2);
+                  if (val === '') {
+                    setHoursInput('');
+                  } else {
+                    setHoursInput(String(Math.min(24, Number(val))));
+                  }
+                }}
+                onBlur={() => {
+                  if (hoursInput === '') setHoursInput('0');
+                }}
+                aria-label="Horas"
+                className="w-14 bg-transparent text-right text-lg font-bold text-stone-100 tabular-nums focus:outline-none"
+              />
+            </label>
+
+            <label className="flex items-center justify-between rounded-xl bg-stone-800/90 border border-stone-700/80 px-3.5 py-2.5 focus-within:border-amber-400 transition">
+              <span className="text-xs font-medium text-stone-400">Minutos</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={59}
+                value={minutesInput}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, '').slice(0, 2);
+                  if (val === '') {
+                    setMinutesInput('');
+                  } else {
+                    setMinutesInput(String(Math.min(59, Number(val))));
+                  }
+                }}
+                onBlur={() => {
+                  if (minutesInput === '') setMinutesInput('0');
+                }}
+                aria-label="Minutos"
+                className="w-14 bg-transparent text-right text-lg font-bold text-stone-100 tabular-nums focus:outline-none"
+              />
+            </label>
           </div>
+          {totalMinutes === 0 && (
+            <p className="text-xs text-amber-400 mt-2">
+              Digite pelo menos 1 minuto para começar.
+            </p>
+          )}
         </div>
       </section>
 
@@ -187,9 +253,12 @@ export function RequestScreen({
         <button
           type="button"
           onClick={handleStartNormal}
-          className="w-full py-4 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-stone-950 font-bold text-base shadow-lg shadow-amber-500/20 transition cursor-pointer"
+          disabled={totalMinutes <= 0}
+          className="w-full py-4 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99] text-stone-950 font-bold text-base shadow-lg shadow-amber-500/20 transition cursor-pointer"
         >
-          Pedir {minutes === 60 ? '1 hora' : `${minutes} min`} ao Rabugento
+          {totalMinutes > 0
+            ? `Pedir ${formatDurationLabel(totalMinutes)} ao Rabugento`
+            : 'Escolha um tempo acima'}
         </button>
 
         <button

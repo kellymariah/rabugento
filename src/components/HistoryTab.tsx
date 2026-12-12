@@ -9,10 +9,15 @@ interface HistoryTabProps {
 
 function formatDuration(sec: number): string {
   if (sec < 60) return `${sec}s`;
-  const mins = Math.floor(sec / 60);
-  const rem = sec % 60;
-  if (rem === 0) return `${mins} min`;
-  return `${mins}m ${rem}s`;
+  const totalMins = Math.floor(sec / 60);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  const remSec = sec % 60;
+  if (hrs > 0) {
+    return mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
+  }
+  if (remSec === 0) return `${mins} min`;
+  return `${mins}m ${remSec}s`;
 }
 
 function formatTime(ts: number): string {
