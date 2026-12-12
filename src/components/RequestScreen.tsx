@@ -28,8 +28,10 @@ function formatDurationLabel(totalMinutes: number): string {
 
 function formatDelayLabel(sec: number): string {
   if (sec < 60) return `+${sec}s`;
-  const min = Math.round(sec / 60);
-  return `+${min} min`;
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  if (rem === 0) return `+${min} min`;
+  return `+${min}m ${rem}s`;
 }
 
 export function RequestScreen({
@@ -43,7 +45,8 @@ export function RequestScreen({
   const [reasonId, setReasonId] = useState<ReasonId>('redes');
 
   const hours = Math.min(24, Math.max(0, parseInt(hoursInput || '0', 10) || 0));
-  const mins = Math.min(59, Math.max(0, parseInt(minutesInput || '0', 10) || 0));
+  const rawMins = Math.min(59, Math.max(0, parseInt(minutesInput || '0', 10) || 0));
+  const mins = hours === 24 ? 0 : rawMins;
   const totalMinutes = hours * 60 + mins;
 
   const setTotalMinutes = (total: number) => {
@@ -151,7 +154,9 @@ export function RequestScreen({
                   if (val === '') {
                     setHoursInput('');
                   } else {
-                    setHoursInput(String(Math.min(24, Number(val))));
+                    const nextHours = Math.min(24, Number(val));
+                    setHoursInput(String(nextHours));
+                    if (nextHours === 24) setMinutesInput('0');
                   }
                 }}
                 onBlur={() => {
@@ -168,8 +173,9 @@ export function RequestScreen({
                 type="number"
                 inputMode="numeric"
                 min={0}
-                max={59}
-                value={minutesInput}
+                max={hours === 24 ? 0 : 59}
+                disabled={hours === 24}
+                value={hours === 24 ? '0' : minutesInput}
                 onChange={(e) => {
                   const val = e.target.value.replace(/\D/g, '').slice(0, 2);
                   if (val === '') {

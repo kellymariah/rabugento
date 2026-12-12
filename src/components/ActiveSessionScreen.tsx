@@ -166,8 +166,9 @@ export function ActiveSessionScreen({
   const handleEndNow = () => {
     soundEngine.stopScandal();
     stopVibration();
+    const liveElapsed = Math.floor((Date.now() - session.startedAt) / 1000) + timeOffsetSec;
     onFinishSession({
-      actualSeconds: elapsedSec,
+      actualSeconds: Math.max(0, liveElapsed),
       warningsTriggered,
     });
   };
