@@ -1,0 +1,440 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  BellRing,
+  CheckCircle2,
+  FastForward,
+  Smartphone,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type {
+  ActiveSession,
+  EscalationStage,
+  RabugentoSettings,
+} from '../types/rabugento';
+import { pickMessage } from '../services/dialogues';
+import {
+  sendAlertNotification,
+  stopVibration,
+  triggerVibration,
+} from '../services/nativeBridge';
+import { soundEngine } from '../services/soundEngine';
+import { RabugentoMascot } from './RabugentoMascot';
+
+interface ActiveSessionScreenProps {
+  session: ActiveSession;
+  settings: RabugentoSettings;
+  onFinishSession: (result: {
+    actualSeconds: number;
+    warningsTriggered: 0 | 1 | 2 | 3;
+  }) => void;
+}
+
+function formatClock(totalSeconds: number): string {
+  const abs = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(abs / 3600);
+  const mins = Math.floor((abs % 3600) / 60);
+  const secs = abs % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function ActiveSessionScreen({
+  session,
+  settings,
+  onFinishSession,
+}: ActiveSessionScreenProps) {
+  const [timeOffsetSec, setTimeOffsetSec] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [isBuzzing, setIsBuzzing] = useState(false);
+  const [isMutedTemporarily, setIsMutedTemporarily] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
+
+  const prevStageRef = useRef<EscalationStage>('watching');
+  const holdTimerRef = useRef<number | null>(null);
+  const holdStartRef = useRef<number | null>(null);
+
+  const warn1At = session.requestedSeconds;
+  const warn2At = session.requestedSeconds + session.warn2DelaySec;
+  const scandalAt = warn2At + session.scandalDelaySec;
+
+  const stage: EscalationStage =
+    elapsedSec >= scandalAt
+      ? 'scandal'
+      : elapsedSec >= warn2At
+        ? 'warn2'
+        : elapsedSec >= warn1At
+          ? 'warn1'
+          : 'watching';
+
+  const warningsTriggered: 0 | 1 | 2 | 3 =
+    stage === 'scandal' ? 3 : stage === 'warn2' ? 2 : stage === 'warn1' ? 1 : 0;
+
+  // Wall-clock accurate timer
+  useEffect(() => {
+    const tick = () => {
+      const realElapsed = Math.floor((Date.now() - session.startedAt) / 1000);
+      setElapsedSec(realElapsed + timeOffsetSec);
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [session.startedAt, timeOffsetSec]);
+
+  // Trigger stage transitions (vibration on 1 & 2, full scandal sound + vibration on 3)
+  useEffect(() => {
+    if (prevStageRef.current === stage) return;
+    prevStageRef.current = stage;
+
+    let buzzResetId: number | null = null;
+    let scandalVibInterval: number | null = null;
+
+    if (stage === 'warn1') {
+      setIsBuzzing(true);
+      void triggerVibration('warn1');
+      if (settings.notificationsEnabled) {
+        void sendAlertNotification(
+          'Rabugento — 1º aviso',
+          'Seu tempo acabou! Só vibrei de leve. Larga a tela!',
+          101
+        );
+      }
+      buzzResetId = window.setTimeout(() => setIsBuzzing(false), 1200);
+    } else if (stage === 'warn2') {
+      setIsBuzzing(true);
+      void triggerVibration('warn2');
+      if (settings.notificationsEnabled) {
+        void sendAlertNotification(
+          'Rabugento — 2º aviso!',
+          'Ainda na tela?! No próximo aviso eu faço escândalo!',
+          102
+        );
+      }
+      buzzResetId = window.setTimeout(() => setIsBuzzing(false), 1600);
+    } else if (stage === 'scandal') {
+      setIsBuzzing(true);
+      void triggerVibration('scandal');
+      if (!isMutedTemporarily) {
+        soundEngine.startScandal(settings.soundStyle, settings.volume);
+      }
+      if (settings.notificationsEnabled) {
+        void sendAlertNotification(
+          'RABUGENTO — MODO ESCÂNDALO!',
+          'CHEGA DE TELA! Fecha isso AGORA!',
+          103
+        );
+      }
+      scandalVibInterval = window.setInterval(() => {
+        void triggerVibration('scandal');
+      }, 2200);
+    }
+
+    return () => {
+      if (buzzResetId !== null) window.clearTimeout(buzzResetId);
+      if (scandalVibInterval !== null) window.clearInterval(scandalVibInterval);
+    };
+  }, [
+    stage,
+    settings.notificationsEnabled,
+    settings.soundStyle,
+    settings.volume,
+    isMutedTemporarily,
+  ]);
+
+  // Cleanup sound & vibration on unmount
+  useEffect(() => {
+    return () => {
+      soundEngine.stopScandal();
+      stopVibration();
+      if (holdTimerRef.current !== null) window.clearInterval(holdTimerRef.current);
+    };
+  }, []);
+
+  const handleToggleMute = () => {
+    if (stage !== 'scandal') return;
+    if (isMutedTemporarily) {
+      setIsMutedTemporarily(false);
+      soundEngine.startScandal(settings.soundStyle, settings.volume);
+    } else {
+      setIsMutedTemporarily(true);
+      soundEngine.stopScandal();
+    }
+  };
+
+  const handleEndNow = () => {
+    soundEngine.stopScandal();
+    stopVibration();
+    onFinishSession({
+      actualSeconds: elapsedSec,
+      warningsTriggered,
+    });
+  };
+
+  const handleSkipToNextStage = () => {
+    const targetSec =
+      stage === 'watching'
+        ? warn1At
+        : stage === 'warn1'
+          ? warn2At
+          : stage === 'warn2'
+            ? scandalAt
+            : elapsedSec;
+    if (targetSec > elapsedSec) {
+      setTimeOffsetSec((prev) => prev + (targetSec - elapsedSec));
+    }
+  };
+
+  // Hold-to-stop handlers for scandal mode
+  const startHold = () => {
+    if (!settings.holdToStopScandal || stage !== 'scandal') {
+      handleEndNow();
+      return;
+    }
+    holdStartRef.current = Date.now();
+    setHoldProgress(0);
+    if (holdTimerRef.current !== null) window.clearInterval(holdTimerRef.current);
+    holdTimerRef.current = window.setInterval(() => {
+      if (holdStartRef.current === null) return;
+      const pct = Math.min(100, ((Date.now() - holdStartRef.current) / 2000) * 100);
+      setHoldProgress(pct);
+      if (pct >= 100) {
+        if (holdTimerRef.current !== null) window.clearInterval(holdTimerRef.current);
+        holdTimerRef.current = null;
+        handleEndNow();
+      }
+    }, 30);
+  };
+
+  const cancelHold = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdStartRef.current = null;
+    setHoldProgress(0);
+  };
+
+  const remainingSec = Math.max(0, session.requestedSeconds - elapsedSec);
+  const overtimeSec = Math.max(0, elapsedSec - session.requestedSeconds);
+  const progressRatio = Math.min(1, elapsedSec / Math.max(1, session.requestedSeconds));
+
+  const ringRadius = 92;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const strokeDashoffset = ringCircumference * (1 - progressRatio);
+
+  const ringColor =
+    stage === 'scandal'
+      ? '#ef4444'
+      : stage === 'warn2'
+        ? '#f97316'
+        : stage === 'warn1'
+          ? '#fb923c'
+          : '#fbbf24';
+
+  const message = pickMessage(
+    stage,
+    stage === 'scandal' ? Math.floor(elapsedSec / 4) : session.startedAt
+  );
+
+  return (
+    <div
+      className={`rounded-3xl border p-5 transition-colors duration-300 space-y-5 ${
+        stage === 'scandal'
+          ? 'border-red-500 animate-scandal-bg shadow-2xl shadow-red-900/50'
+          : stage === 'warn2'
+            ? 'bg-orange-950/35 border-orange-500/60'
+            : stage === 'warn1'
+              ? 'bg-amber-950/30 border-amber-500/50'
+              : 'bg-stone-900/85 border-stone-800'
+      }`}
+    >
+      {/* Top status bar */}
+      <div className="flex items-center justify-between text-xs">
+        <span className="px-3 py-1 rounded-full bg-stone-900/80 border border-stone-700/70 text-stone-300 font-medium">
+          {session.reasonLabel}
+        </span>
+
+        {stage === 'scandal' ? (
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-950/90 border border-red-400/60 text-red-200 font-semibold cursor-pointer"
+          >
+            {isMutedTemporarily ? (
+              <>
+                <VolumeX className="w-3.5 h-3.5" /> Som pausado
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3.5 h-3.5 animate-pulse" /> Escândalo ativo
+              </>
+            )}
+          </button>
+        ) : isBuzzing ? (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 font-semibold animate-pulse">
+            <Smartphone className="w-3.5 h-3.5" /> Vibrando...
+          </span>
+        ) : (
+          <span className="text-stone-400">
+            Limite: {formatClock(session.requestedSeconds)}
+          </span>
+        )}
+      </div>
+
+      {/* Mascot + timer ring */}
+      <div className="flex flex-col items-center">
+        <div className="relative flex items-center justify-center w-56 h-56">
+          <svg className="w-full h-full -rotate-90" viewBox="0 0 210 210">
+            <circle
+              cx="105"
+              cy="105"
+              r={ringRadius}
+              fill="none"
+              stroke="rgba(255,255,255,0.08)"
+              strokeWidth="10"
+            />
+            <circle
+              cx="105"
+              cy="105"
+              r={ringRadius}
+              fill="none"
+              stroke={ringColor}
+              strokeWidth="10"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={overtimeSec > 0 ? 0 : strokeDashoffset}
+              className="transition-all duration-300"
+            />
+          </svg>
+
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <RabugentoMascot stage={stage} isBuzzing={isBuzzing} size={108} />
+            <div
+              className={`mt-1 text-2xl font-black tabular-nums tracking-tight ${
+                overtimeSec > 0 ? 'text-red-400' : 'text-stone-100'
+              }`}
+            >
+              {overtimeSec > 0 ? `+${formatClock(overtimeSec)}` : formatClock(remainingSec)}
+            </div>
+            <div className="text-[11px] uppercase tracking-wider text-stone-400 font-semibold">
+              {overtimeSec > 0 ? 'Passou do limite' : 'Restante'}
+            </div>
+          </div>
+        </div>
+
+        {/* Speech bubble */}
+        <div
+          className={`mt-3 w-full rounded-2xl px-4 py-3 text-center text-sm font-medium leading-snug border ${
+            stage === 'scandal'
+              ? 'bg-red-950/90 border-red-400 text-red-100 font-bold tracking-wide'
+              : stage === 'warn2'
+                ? 'bg-orange-950/80 border-orange-500/60 text-orange-100'
+                : stage === 'warn1'
+                  ? 'bg-amber-950/70 border-amber-500/50 text-amber-100'
+                  : 'bg-stone-800/80 border-stone-700/70 text-stone-200'
+          }`}
+        >
+          “{message}”
+        </div>
+      </div>
+
+      {/* 3-stage escalation tracker */}
+      <div className="grid grid-cols-3 gap-2">
+        <div
+          className={`rounded-xl p-2.5 text-center border transition ${
+            warningsTriggered >= 1
+              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+              : 'bg-stone-900/60 border-stone-800 text-stone-500'
+          }`}
+        >
+          <Smartphone className="w-4 h-4 mx-auto mb-1" />
+          <div className="text-xs font-bold">1º Aviso</div>
+          <div className="text-[10px]">Vibra leve</div>
+        </div>
+
+        <div
+          className={`rounded-xl p-2.5 text-center border transition ${
+            warningsTriggered >= 2
+              ? 'bg-orange-500/25 border-orange-400 text-orange-100'
+              : 'bg-stone-900/60 border-stone-800 text-stone-500'
+          }`}
+        >
+          <BellRing className="w-4 h-4 mx-auto mb-1" />
+          <div className="text-xs font-bold">2º Aviso</div>
+          <div className="text-[10px]">Vibra forte</div>
+        </div>
+
+        <div
+          className={`rounded-xl p-2.5 text-center border transition ${
+            warningsTriggered >= 3
+              ? 'bg-red-600/40 border-red-300 text-white animate-pulse'
+              : 'bg-stone-900/60 border-stone-800 text-stone-500'
+          }`}
+        >
+          <Volume2 className="w-4 h-4 mx-auto mb-1" />
+          <div className="text-xs font-bold">3º Aviso</div>
+          <div className="text-[10px]">ESCÂNDALO!</div>
+        </div>
+      </div>
+
+      {/* Stop CTA */}
+      <div className="space-y-2.5">
+        {stage === 'scandal' && settings.holdToStopScandal ? (
+          <button
+            type="button"
+            onPointerDown={startHold}
+            onPointerUp={cancelHold}
+            onPointerLeave={cancelHold}
+            onPointerCancel={cancelHold}
+            className="relative w-full overflow-hidden py-4 rounded-2xl bg-stone-950 border-2 border-red-400 text-white font-bold text-base select-none cursor-pointer touch-none"
+          >
+            <div
+              className="absolute inset-y-0 left-0 bg-red-500/70 transition-[width] duration-75"
+              style={{ width: `${holdProgress}%` }}
+            />
+            <span className="relative z-10 flex items-center justify-center gap-2">
+              <CheckCircle2 className="w-5 h-5" />
+              {holdProgress > 0
+                ? 'Continue segurando…'
+                : 'Segure 2s: Prometo sair da tela!'}
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleEndNow}
+            className={`w-full py-4 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition cursor-pointer ${
+              stage === 'scandal'
+                ? 'bg-white text-red-700 hover:bg-red-50 shadow-lg'
+                : 'bg-emerald-500 hover:bg-emerald-400 text-stone-950 shadow-lg shadow-emerald-500/20'
+            }`}
+          >
+            <CheckCircle2 className="w-5 h-5" />
+            {stage === 'scandal'
+              ? 'Ok, estou saindo da tela agora!'
+              : 'Encerrar e sair da tela'}
+          </button>
+        )}
+
+        {stage !== 'scandal' && (
+          <button
+            type="button"
+            onClick={handleSkipToNextStage}
+            className="w-full py-2.5 rounded-xl bg-stone-800/70 hover:bg-stone-800 border border-stone-700/70 text-stone-300 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <FastForward className="w-3.5 h-3.5 text-amber-400" />
+            Simular próximo aviso (
+            {stage === 'watching'
+              ? 'ir para 1º aviso'
+              : stage === 'warn1'
+                ? 'ir para 2º aviso'
+                : 'ativar ESCÂNDALO'}
+            )
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

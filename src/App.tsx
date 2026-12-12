@@ -1,0 +1,229 @@
+import { useMemo, useState } from 'react';
+import { Clock, History, Settings } from 'lucide-react';
+import type {
+  ActiveSession,
+  RabugentoSettings,
+  ReasonId,
+  SessionOutcome,
+  SessionRecord,
+} from './types/rabugento';
+import {
+  cancelNativeSessionAlerts,
+  scheduleNativeSessionAlerts,
+} from './services/nativeBridge';
+import { soundEngine } from './services/soundEngine';
+import {
+  loadHistory,
+  loadSettings,
+  saveHistory,
+  saveSettings,
+} from './services/storage';
+import { ActiveSessionScreen } from './components/ActiveSessionScreen';
+import { HistoryTab } from './components/HistoryTab';
+import { OutcomeModal } from './components/OutcomeModal';
+import { RequestScreen } from './components/RequestScreen';
+import { SettingsTab } from './components/SettingsTab';
+
+type Tab = 'home' | 'history' | 'settings';
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>('home');
+  const [settings, setSettings] = useState<RabugentoSettings>(() => loadSettings());
+  const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
+  const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
+
+  const handleUpdateSettings = (next: RabugentoSettings) => {
+    setSettings(next);
+    saveSettings(next);
+  };
+
+  const handleStartSession = ({
+    requestedSeconds,
+    reasonId,
+    reasonLabel,
+    isDemoMode,
+  }: {
+    requestedSeconds: number;
+    reasonId: ReasonId;
+    reasonLabel: string;
+    isDemoMode: boolean;
+  }) => {
+    // Unlock Web Audio API on this user gesture so the 3rd-warning scandal plays reliably
+    soundEngine.unlock();
+
+    const warn2DelaySec = isDemoMode ? 5 : settings.warn2DelaySec;
+    const scandalDelaySec = isDemoMode ? 5 : settings.scandalDelaySec;
+
+    const session: ActiveSession = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      reasonId,
+      reasonLabel,
+      requestedSeconds,
+      startedAt: Date.now(),
+      isDemoMode,
+      warn2DelaySec,
+      scandalDelaySec,
+    };
+
+    setActiveSession(session);
+    setTab('home');
+
+    if (settings.notificationsEnabled) {
+      void scheduleNativeSessionAlerts(
+        requestedSeconds,
+        warn2DelaySec,
+        scandalDelaySec
+      );
+    }
+  };
+
+  const handleFinishSession = ({
+    actualSeconds,
+    warningsTriggered,
+  }: {
+    actualSeconds: number;
+    warningsTriggered: 0 | 1 | 2 | 3;
+  }) => {
+    if (!activeSession) return;
+    void cancelNativeSessionAlerts();
+
+    const outcome: SessionOutcome =
+      warningsTriggered === 3
+        ? 'scandal'
+        : warningsTriggered > 0
+          ? 'warned'
+          : 'respected';
+
+    const record: SessionRecord = {
+      id: activeSession.id,
+      reasonId: activeSession.reasonId,
+      reasonLabel: activeSession.reasonLabel,
+      requestedSeconds: activeSession.requestedSeconds,
+      actualSeconds,
+      warningsTriggered,
+      outcome,
+      startedAt: activeSession.startedAt,
+      endedAt: Date.now(),
+      isDemoMode: activeSession.isDemoMode,
+    };
+
+    const nextHistory = [record, ...history];
+    setHistory(nextHistory);
+    saveHistory(nextHistory);
+    setActiveSession(null);
+    setLastOutcome(record);
+  };
+
+  const handleClearHistory = () => {
+    setHistory([]);
+    saveHistory([]);
+  };
+
+  const { streak, todayScandals } = useMemo(() => {
+    let currentStreak = 0;
+    for (const item of history) {
+      if (item.outcome === 'scandal') break;
+      currentStreak += 1;
+    }
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const scandalsToday = history.filter(
+      (item) => item.startedAt >= todayStart.getTime() && item.outcome === 'scandal'
+    ).length;
+    return { streak: currentStreak, todayScandals: scandalsToday };
+  }, [history]);
+
+  return (
+    <div className="min-h-dvh bg-[#110f14] text-stone-100 flex flex-col items-center">
+      <div className="w-full max-w-md flex flex-col min-h-dvh px-4 pt-5 pb-24">
+        {/* Header */}
+        <header className="flex items-center justify-between mb-5">
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-amber-400">
+              Rabugento
+            </h1>
+            <p className="text-xs text-stone-400">
+              Seu fiscal impaciente de tempo de tela
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
+            v0.1
+          </span>
+        </header>
+
+        {/* Main view */}
+        <main className="flex-1">
+          {activeSession ? (
+            <ActiveSessionScreen
+              session={activeSession}
+              settings={settings}
+              onFinishSession={handleFinishSession}
+            />
+          ) : tab === 'home' ? (
+            <RequestScreen
+              settings={settings}
+              todayScandals={todayScandals}
+              streak={streak}
+              onStartSession={handleStartSession}
+            />
+          ) : tab === 'history' ? (
+            <HistoryTab
+              history={history}
+              streak={streak}
+              onClearHistory={handleClearHistory}
+            />
+          ) : (
+            <SettingsTab settings={settings} onChange={handleUpdateSettings} />
+          )}
+        </main>
+      </div>
+
+      {/* Bottom navigation (hidden during active session so user stays focused) */}
+      {!activeSession && (
+        <nav
+          aria-label="Navegação principal"
+          className="fixed bottom-0 inset-x-0 bg-[#16131b]/95 backdrop-blur-md border-t border-stone-800/90"
+        >
+          <div className="max-w-md mx-auto grid grid-cols-3 py-2 px-4">
+            <button
+              type="button"
+              onClick={() => setTab('home')}
+              className={`flex flex-col items-center gap-1 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                tab === 'home' ? 'text-amber-400' : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              <Clock className="w-5 h-5" />
+              Pedir tempo
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('history')}
+              className={`flex flex-col items-center gap-1 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                tab === 'history' ? 'text-amber-400' : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              <History className="w-5 h-5" />
+              Histórico
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('settings')}
+              className={`flex flex-col items-center gap-1 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                tab === 'settings' ? 'text-amber-400' : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              <Settings className="w-5 h-5" />
+              Ajustes
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {/* Session outcome modal */}
+      {lastOutcome && (
+        <OutcomeModal record={lastOutcome} onClose={() => setLastOutcome(null)} />
+      )}
+    </div>
+  );
+}
