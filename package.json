@@ -12,8 +12,8 @@
     "cap:sync": "npm run build && npx cap sync",
     "cap:add:android": "npx cap add android",
     "cap:open:android": "npx cap open android",
-    "android:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug",
-    "android:bundle": "npm run cap:sync && cd android && ./gradlew bundleRelease"
+    "android:apk": "npm run cap:sync && node scripts/run-gradle.mjs assembleDebug",
+    "android:bundle": "npm run cap:sync && node scripts/run-gradle.mjs bundleRelease"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",
