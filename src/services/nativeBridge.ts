@@ -106,15 +106,15 @@ export async function sendAlertNotification(
   if (isNativeApp()) {
     try {
       await ensureNativeChannels();
-      const isScandal = id === 103;
+      // Foreground alerts use the silent/vibrate channel because soundEngine
+      // already plays the user's chosen scandal style and volume in foreground.
       await LocalNotifications.schedule({
         notifications: [
           {
             id,
             title,
             body,
-            channelId: isScandal ? CHANNEL_SCANDAL : CHANNEL_VIBRATE,
-            sound: isScandal ? 'scandal_alarm.wav' : undefined,
+            channelId: CHANNEL_VIBRATE,
             schedule: { at: new Date(Date.now() + 50), allowWhileIdle: true },
           },
         ],
