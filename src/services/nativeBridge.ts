@@ -47,7 +47,12 @@ export async function requestNotificationPermission(): Promise<boolean> {
   if (isNativeApp()) {
     try {
       const result = await LocalNotifications.requestPermissions();
-      return result.display === 'granted';
+      if (result.display !== 'granted') return false;
+      const exact = await LocalNotifications.checkExactNotificationSetting();
+      if (exact.exact_alarm !== 'granted') {
+        await LocalNotifications.changeExactNotificationSetting();
+      }
+      return true;
     } catch {
       return false;
     }
@@ -118,13 +123,16 @@ export async function scheduleNativeSessionAlerts(
           id: 101,
           title: 'Rabugento — 1º aviso',
           body: 'Seu tempo acabou. Já pode largar a tela!',
-          schedule: { at: new Date(now + requestedSeconds * 1000) },
+          schedule: { at: new Date(now + requestedSeconds * 1000), allowWhileIdle: true },
         },
         {
           id: 102,
           title: 'Rabugento — 2º aviso!',
           body: 'Ainda na tela? No próximo aviso eu faço escândalo!',
-          schedule: { at: new Date(now + (requestedSeconds + warn2DelaySec) * 1000) },
+          schedule: {
+            at: new Date(now + (requestedSeconds + warn2DelaySec) * 1000),
+            allowWhileIdle: true,
+          },
         },
         {
           id: 103,
@@ -132,6 +140,7 @@ export async function scheduleNativeSessionAlerts(
           body: 'CHEGA DE TELA! Fecha isso AGORA!',
           schedule: {
             at: new Date(now + (requestedSeconds + warn2DelaySec + scandalDelaySec) * 1000),
+            allowWhileIdle: true,
           },
         },
       ],
