@@ -166,10 +166,21 @@ export function ActiveSessionScreen({
   const handleEndNow = () => {
     soundEngine.stopScandal();
     stopVibration();
-    const liveElapsed = Math.floor((Date.now() - session.startedAt) / 1000) + timeOffsetSec;
+    const liveElapsed = Math.max(
+      0,
+      Math.floor((Date.now() - session.startedAt) / 1000) + timeOffsetSec
+    );
+    const liveWarnings: 0 | 1 | 2 | 3 =
+      liveElapsed >= scandalAt
+        ? 3
+        : liveElapsed >= warn2At
+          ? 2
+          : liveElapsed >= warn1At
+            ? 1
+            : 0;
     onFinishSession({
-      actualSeconds: Math.max(0, liveElapsed),
-      warningsTriggered,
+      actualSeconds: liveElapsed,
+      warningsTriggered: liveWarnings,
     });
   };
 
