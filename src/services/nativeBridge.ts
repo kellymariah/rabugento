@@ -94,7 +94,7 @@ export async function sendAlertNotification(
     try {
       new Notification(title, {
         body,
-        icon: '/icon.svg',
+        icon: './icon.svg',
         tag: `rabugento-${id}`,
       });
     } catch {
