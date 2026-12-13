@@ -47,7 +47,12 @@ export async function requestNotificationPermission(): Promise<boolean> {
   if (isNativeApp()) {
     try {
       const result = await LocalNotifications.requestPermissions();
-      return result.display === 'granted';
+      if (result.display !== 'granted') return false;
+      const exact = await LocalNotifications.checkExactNotificationSetting();
+      if (exact.exact_alarm !== 'granted') {
+        await LocalNotifications.changeExactNotificationSetting();
+      }
+      return true;
     } catch {
       return false;
     }
@@ -63,6 +68,36 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return false;
 }
 
+const CHANNEL_VIBRATE = 'rabugento_vibrate';
+const CHANNEL_SCANDAL = 'rabugento_scandal';
+let nativeChannelsReady = false;
+
+async function ensureNativeChannels(): Promise<void> {
+  if (!isNativeApp() || nativeChannelsReady) return;
+  try {
+    await LocalNotifications.createChannel({
+      id: CHANNEL_VIBRATE,
+      name: 'Rabugento — Avisos (Vibração)',
+      description: '1º e 2º avisos de limite de tela apenas com vibração',
+      importance: 3,
+      vibration: true,
+    });
+    await LocalNotifications.createChannel({
+      id: CHANNEL_SCANDAL,
+      name: 'Rabugento — Modo Escândalo',
+      description: '3º aviso com som alto de escândalo e vibração',
+      importance: 5,
+      vibration: true,
+      sound: 'scandal_alarm.wav',
+      lights: true,
+      lightColor: '#ef4444',
+    });
+    nativeChannelsReady = true;
+  } catch {
+    // Ignore channel setup errors on non-Android platforms
+  }
+}
+
 export async function sendAlertNotification(
   title: string,
   body: string,
@@ -70,13 +105,17 @@ export async function sendAlertNotification(
 ): Promise<void> {
   if (isNativeApp()) {
     try {
+      await ensureNativeChannels();
+      // Foreground alerts use the silent/vibrate channel because soundEngine
+      // already plays the user's chosen scandal style and volume in foreground.
       await LocalNotifications.schedule({
         notifications: [
           {
             id,
             title,
             body,
-            schedule: { at: new Date(Date.now() + 50) },
+            channelId: CHANNEL_VIBRATE,
+            schedule: { at: new Date(Date.now() + 50), allowWhileIdle: true },
           },
         ],
       });
@@ -94,7 +133,7 @@ export async function sendAlertNotification(
     try {
       new Notification(title, {
         body,
-        icon: '/icon.svg',
+        icon: './icon.svg',
         tag: `rabugento-${id}`,
       });
     } catch {
@@ -110,6 +149,7 @@ export async function scheduleNativeSessionAlerts(
 ): Promise<void> {
   if (!isNativeApp()) return;
   try {
+    await ensureNativeChannels();
     await cancelNativeSessionAlerts();
     const now = Date.now();
     await LocalNotifications.schedule({
@@ -118,20 +158,28 @@ export async function scheduleNativeSessionAlerts(
           id: 101,
           title: 'Rabugento — 1º aviso',
           body: 'Seu tempo acabou. Já pode largar a tela!',
-          schedule: { at: new Date(now + requestedSeconds * 1000) },
+          channelId: CHANNEL_VIBRATE,
+          schedule: { at: new Date(now + requestedSeconds * 1000), allowWhileIdle: true },
         },
         {
           id: 102,
           title: 'Rabugento — 2º aviso!',
           body: 'Ainda na tela? No próximo aviso eu faço escândalo!',
-          schedule: { at: new Date(now + (requestedSeconds + warn2DelaySec) * 1000) },
+          channelId: CHANNEL_VIBRATE,
+          schedule: {
+            at: new Date(now + (requestedSeconds + warn2DelaySec) * 1000),
+            allowWhileIdle: true,
+          },
         },
         {
           id: 103,
           title: 'RABUGENTO — MODO ESCÂNDALO!',
           body: 'CHEGA DE TELA! Fecha isso AGORA!',
+          channelId: CHANNEL_SCANDAL,
+          sound: 'scandal_alarm.wav',
           schedule: {
             at: new Date(now + (requestedSeconds + warn2DelaySec + scandalDelaySec) * 1000),
+            allowWhileIdle: true,
           },
         },
       ],

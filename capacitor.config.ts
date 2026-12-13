@@ -11,7 +11,6 @@ const config: CapacitorConfig = {
     LocalNotifications: {
       smallIcon: 'ic_stat_rabugento',
       iconColor: '#ef4444',
-      sound: 'scandal_alarm.wav',
     },
   },
 };

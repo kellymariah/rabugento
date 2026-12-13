@@ -2,7 +2,8 @@
   "name": "Rabugento — Limite de Tela",
   "short_name": "Rabugento",
   "description": "Peça tempo de tela. Se passar do limite, ele vibra... e no terceiro aviso faz escândalo!",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#110f14",
@@ -10,7 +11,7 @@
   "lang": "pt-BR",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
