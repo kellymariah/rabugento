@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:hostinger": "VITE_BASE_PATH=./ npm run build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "cap:sync": "npm run build && npx cap sync",
