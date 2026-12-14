@@ -36,7 +36,17 @@ A cada push na `main` (ou rodando manualmente em **Actions → Build Android (AP
 
 ## Empacotar Android para a Play Store (Capacitor)
 
-O projeto nativo Android está em `android/` com `@capacitor/haptics`, `@capacitor/local-notifications`, ícones do Rabugento (`public/icon-512.png` para a ficha da loja) e página de política de privacidade (`public/privacidade.html`).
+O projeto nativo Android está em `android/` com `@capacitor/haptics`, `@capacitor/local-notifications`, o plugin nativo `AppBlocker` (`applicationId: com.kellymariah.rabugento`), ícones do Rabugento (`public/icon-512.png` para a ficha da loja) e página de política de privacidade (`public/privacidade.html`).
+
+### Fechar outros apps automaticamente (Instagram, TikTok, etc.)
+
+No app Android, o usuário escolhe na tela inicial quais apps deseja vigiar e define em **Ajustes** se a expulsão acontece no **1º aviso** (ao acabar o tempo) ou no **3º aviso** (escândalo).
+
+Para funcionar em segundo plano, conceda duas permissões uma única vez em **Ajustes → Fechar outros apps (Android)**:
+1. **Acesso de Uso (`PACKAGE_USAGE_STATS`)**: permite detectar quando um dos apps escolhidos está em primeiro plano.
+2. **Exibir sobre outros apps (`SYSTEM_ALERT_WINDOW`)**: permite mandar para a tela inicial e trazer o Rabugento por cima com o aviso/escândalo.
+
+Na Play Store, declare o serviço em primeiro plano `specialUse` (`screen_time_limit_guard`) como monitoramento de limite de tempo de tela iniciado explicitamente pelo usuário.
 
 1. Sincronize a build web com o projeto Android:
    ```bash

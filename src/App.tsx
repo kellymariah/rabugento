@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Clock, History, Settings } from 'lucide-react';
 import type {
   ActiveSession,
@@ -11,6 +11,7 @@ import {
   cancelNativeSessionAlerts,
   scheduleNativeSessionAlerts,
 } from './services/nativeBridge';
+import { startAppGuard, stopAppGuard } from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
   loadHistory,
@@ -32,6 +33,10 @@ export default function App() {
   const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
+
+  useEffect(() => {
+    void stopAppGuard();
+  }, []);
 
   const handleUpdateSettings = (next: RabugentoSettings) => {
     setSettings(next);
@@ -76,6 +81,18 @@ export default function App() {
         scandalDelaySec
       );
     }
+
+    if (settings.guardedApps.length > 0) {
+      const ejectOffsetSec =
+        settings.ejectStage === 'warn1'
+          ? requestedSeconds
+          : requestedSeconds + warn2DelaySec + scandalDelaySec;
+      void startAppGuard({
+        selectedAppIds: settings.guardedApps,
+        blockAtMillis: session.startedAt + ejectOffsetSec * 1000,
+        sessionLabel: reasonLabel,
+      });
+    }
   };
 
   const handleFinishSession = ({
@@ -87,6 +104,7 @@ export default function App() {
   }) => {
     if (!activeSession) return;
     void cancelNativeSessionAlerts();
+    void stopAppGuard();
 
     const outcome: SessionOutcome =
       warningsTriggered === 3
@@ -165,6 +183,7 @@ export default function App() {
               settings={settings}
               todayScandals={todayScandals}
               streak={streak}
+              onUpdateSettings={handleUpdateSettings}
               onStartSession={handleStartSession}
             />
           ) : tab === 'history' ? (

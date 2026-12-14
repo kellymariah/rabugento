@@ -10,6 +10,8 @@ export const DEFAULT_SETTINGS: RabugentoSettings = {
   volume: 0.85,
   holdToStopScandal: true,
   notificationsEnabled: false,
+  guardedApps: ['instagram', 'tiktok'],
+  ejectStage: 'scandal',
 };
 
 export function loadSettings(): RabugentoSettings {
