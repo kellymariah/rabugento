@@ -18,6 +18,7 @@ import {
   stopVibration,
   triggerVibration,
 } from '../services/nativeBridge';
+import { startAppGuard } from '../services/appBlocker';
 import { soundEngine } from '../services/soundEngine';
 import { RabugentoMascot } from './RabugentoMascot';
 
@@ -194,7 +195,20 @@ export function ActiveSessionScreen({
             ? scandalAt
             : elapsedSec;
     if (targetSec > elapsedSec) {
-      setTimeOffsetSec((prev) => prev + (targetSec - elapsedSec));
+      const nextOffsetSec = timeOffsetSec + (targetSec - elapsedSec);
+      setTimeOffsetSec(nextOffsetSec);
+
+      if (settings.guardedApps.length > 0) {
+        const ejectOffsetSec =
+          settings.ejectStage === 'warn1'
+            ? session.requestedSeconds
+            : session.requestedSeconds + session.warn2DelaySec + session.scandalDelaySec;
+        void startAppGuard({
+          selectedAppIds: settings.guardedApps,
+          blockAtMillis: session.startedAt + (ejectOffsetSec - nextOffsetSec) * 1000,
+          sessionLabel: session.reasonLabel,
+        });
+      }
     }
   };
 
