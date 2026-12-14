@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Clock, History, Settings } from 'lucide-react';
 import type {
   ActiveSession,
@@ -33,6 +33,10 @@ export default function App() {
   const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
+
+  useEffect(() => {
+    void stopAppGuard();
+  }, []);
 
   const handleUpdateSettings = (next: RabugentoSettings) => {
     setSettings(next);

@@ -91,6 +91,14 @@ public class RabugentoGuardService extends Service {
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // Stop guarding if the user removes Rabugento from Recents so it never
+        // leaves an orphaned blocker with no active session screen to dismiss it.
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public void onDestroy() {
         isRunning = false;
         handler.removeCallbacks(pollRunnable);
