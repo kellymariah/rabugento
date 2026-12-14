@@ -16,17 +16,27 @@ npm run typecheck
 npm run build
 ```
 
+## Subir na Hostinger (build portátil)
+
+Gere o pacote portátil (funciona na raiz do domínio ou em subpasta, já incluindo `.htaccess` e `privacidade.html`):
+
+```bash
+npm run build:hostinger
+```
+
+Envie o conteúdo da pasta `dist/` para `public_html/` (ou uma subpasta como `public_html/rabugento/`) no **Gerenciador de Arquivos** da Hostinger.
+
 ## Deploy no GitHub Pages
 
-O workflow `.github/workflows/deploy-pages.yml` publica automaticamente a cada push na branch `main`.
+O workflow `.github/workflows/deploy-pages.yml` publica automaticamente a cada push na branch `main` em `https://kellymariah.github.io/rabugento/`.
 
-Para ativar na primeira vez no repositório GitHub:
-1. Acesse **Settings → Pages**.
-2. Em **Build and deployment → Source**, selecione **GitHub Actions**.
+## Instalar no celular Android (APK pronto via GitHub Actions)
+
+A cada push na `main` (ou rodando manualmente em **Actions → Build Android (APK e AAB)**), o GitHub gera o artefato **`rabugento-debug-apk`** (`app-debug.apk`). Baixe no celular Android e toque para instalar (habilitando "Instalar apps desconhecidos" se solicitado).
 
 ## Empacotar Android para a Play Store (Capacitor)
 
-O projeto nativo Android já está criado em `android/` com `@capacitor/haptics`, `@capacitor/local-notifications` e o plugin nativo `AppBlocker` (`applicationId: com.kellymariah.rabugento`).
+O projeto nativo Android está em `android/` com `@capacitor/haptics`, `@capacitor/local-notifications`, o plugin nativo `AppBlocker` (`applicationId: com.kellymariah.rabugento`), ícones do Rabugento (`public/icon-512.png` para a ficha da loja) e página de política de privacidade (`public/privacidade.html`).
 
 ### Fechar outros apps automaticamente (Instagram, TikTok, etc.)
 
