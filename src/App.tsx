@@ -11,6 +11,7 @@ import {
   cancelNativeSessionAlerts,
   scheduleNativeSessionAlerts,
 } from './services/nativeBridge';
+import { startAppGuard, stopAppGuard } from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
   loadHistory,
@@ -76,6 +77,18 @@ export default function App() {
         scandalDelaySec
       );
     }
+
+    if (settings.guardedApps.length > 0) {
+      const ejectOffsetSec =
+        settings.ejectStage === 'warn1'
+          ? requestedSeconds
+          : requestedSeconds + warn2DelaySec + scandalDelaySec;
+      void startAppGuard({
+        selectedAppIds: settings.guardedApps,
+        blockAtMillis: session.startedAt + ejectOffsetSec * 1000,
+        sessionLabel: reasonLabel,
+      });
+    }
   };
 
   const handleFinishSession = ({
@@ -87,6 +100,7 @@ export default function App() {
   }) => {
     if (!activeSession) return;
     void cancelNativeSessionAlerts();
+    void stopAppGuard();
 
     const outcome: SessionOutcome =
       warningsTriggered === 3
@@ -165,6 +179,7 @@ export default function App() {
               settings={settings}
               todayScandals={todayScandals}
               streak={streak}
+              onUpdateSettings={handleUpdateSettings}
               onStartSession={handleStartSession}
             />
           ) : tab === 'history' ? (

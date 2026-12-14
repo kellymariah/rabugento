@@ -16,6 +16,8 @@ export interface ReasonOption {
   grumpyReply: string;
 }
 
+export type EjectStage = 'warn1' | 'scandal';
+
 export interface RabugentoSettings {
   /** Seconds between warning 1 (limit reached) and warning 2 */
   warn2DelaySec: number;
@@ -29,6 +31,10 @@ export interface RabugentoSettings {
   holdToStopScandal: boolean;
   /** Enable browser/native notifications */
   notificationsEnabled: boolean;
+  /** Social apps guarded/ejected on Android when time runs out */
+  guardedApps: string[];
+  /** Stage at which Android ejects the user from guarded apps */
+  ejectStage: EjectStage;
 }
 
 export interface ActiveSession {

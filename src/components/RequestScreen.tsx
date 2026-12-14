@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { BellRing, Clock, Flame, Smartphone, Volume2, Zap } from 'lucide-react';
+import { BellRing, Clock, Flame, ShieldBan, Smartphone, Volume2, Zap } from 'lucide-react';
 import type { RabugentoSettings, ReasonId } from '../types/rabugento';
 import { REASON_OPTIONS } from '../services/dialogues';
+import { isAndroidNative, SOCIAL_APP_PRESETS } from '../services/appBlocker';
 import { RabugentoMascot } from './RabugentoMascot';
 
 interface RequestScreenProps {
   settings: RabugentoSettings;
   todayScandals: number;
   streak: number;
+  onUpdateSettings: (next: RabugentoSettings) => void;
   onStartSession: (params: {
     requestedSeconds: number;
     reasonId: ReasonId;
@@ -38,11 +40,21 @@ export function RequestScreen({
   settings,
   todayScandals,
   streak,
+  onUpdateSettings,
   onStartSession,
 }: RequestScreenProps) {
   const [hoursInput, setHoursInput] = useState<string>('0');
   const [minutesInput, setMinutesInput] = useState<string>('15');
   const [reasonId, setReasonId] = useState<ReasonId>('redes');
+  const [showAllApps, setShowAllApps] = useState<boolean>(false);
+
+  const toggleGuardedApp = (appId: string) => {
+    const exists = settings.guardedApps.includes(appId);
+    const guardedApps = exists
+      ? settings.guardedApps.filter((id) => id !== appId)
+      : [...settings.guardedApps, appId];
+    onUpdateSettings({ ...settings, guardedApps });
+  };
 
   const hours = Math.min(24, Math.max(0, parseInt(hoursInput || '0', 10) || 0));
   const rawMins = Math.min(59, Math.max(0, parseInt(minutesInput || '0', 10) || 0));
@@ -224,6 +236,55 @@ export function RequestScreen({
             );
           })}
         </div>
+      </section>
+
+      {/* Guarded apps selector (Android blocker) */}
+      <section className="rounded-3xl bg-stone-900/80 border border-stone-800 p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-stone-400 flex items-center gap-2">
+            <ShieldBan className="w-4 h-4 text-red-400" />
+            Apps para fechar ao estourar
+          </h2>
+          <span className="text-xs font-semibold text-amber-300">
+            {settings.guardedApps.length} {settings.guardedApps.length === 1 ? 'app' : 'apps'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(showAllApps ? SOCIAL_APP_PRESETS : SOCIAL_APP_PRESETS.slice(0, 8)).map((app) => {
+            const selected = settings.guardedApps.includes(app.id);
+            return (
+              <button
+                key={app.id}
+                type="button"
+                onClick={() => toggleGuardedApp(app.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                  selected
+                    ? 'bg-red-500/20 text-red-200 border border-red-400/70'
+                    : 'bg-stone-800/70 text-stone-300 border border-stone-700/60 hover:bg-stone-800'
+                }`}
+              >
+                {selected ? '✓ ' : ''}
+                {app.label}
+              </button>
+            );
+          })}
+          {!showAllApps && (
+            <button
+              type="button"
+              onClick={() => setShowAllApps(true)}
+              className="px-3 py-1.5 rounded-full text-xs font-medium bg-stone-800/40 text-stone-400 border border-stone-700/50 hover:text-stone-200 cursor-pointer"
+            >
+              +{SOCIAL_APP_PRESETS.length - 8} mais
+            </button>
+          )}
+        </div>
+
+        <p className="text-[11px] text-stone-400 leading-snug">
+          {isAndroidNative()
+            ? 'Ative "Acesso de Uso" e "Exibir por cima" em Ajustes para o Rabugento fechar esses apps automaticamente.'
+            : 'No app Android, o Rabugento fecha automaticamente esses apps e sobe o escândalo por cima.'}
+        </p>
       </section>
 
       {/* 3-stage escalation summary */}
