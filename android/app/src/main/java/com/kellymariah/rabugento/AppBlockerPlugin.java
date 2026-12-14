@@ -101,7 +101,9 @@ public class AppBlockerPlugin extends Plugin {
             }
         }
 
-        if (packages.isEmpty() || !hasUsageStatsPermission(getContext())) {
+        if (packages.isEmpty()
+                || !hasUsageStatsPermission(getContext())
+                || !Settings.canDrawOverlays(getContext())) {
             JSObject result = new JSObject();
             result.put("started", false);
             call.resolve(result);
