@@ -24,17 +24,23 @@ android {
     }
     signingConfigs {
         release {
+            def envStoreFile = System.getenv('ANDROID_KEYSTORE_FILE')
             if (keystorePropertiesFile.exists()) {
-                storeFile file(keystoreProperties['storeFile'])
+                storeFile rootProject.file(keystoreProperties['storeFile'])
                 storePassword keystoreProperties['storePassword']
                 keyAlias keystoreProperties['keyAlias']
                 keyPassword keystoreProperties['keyPassword']
+            } else if (envStoreFile) {
+                storeFile rootProject.file(envStoreFile)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
             }
         }
     }
     buildTypes {
         release {
-            if (keystorePropertiesFile.exists()) {
+            if (keystorePropertiesFile.exists() || System.getenv('ANDROID_KEYSTORE_FILE')) {
                 signingConfig signingConfigs.release
             }
             minifyEnabled false

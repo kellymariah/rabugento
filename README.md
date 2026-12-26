@@ -56,16 +56,18 @@ Na Play Store, declare o serviço em primeiro plano `specialUse` (`screen_time_l
    ```bash
    npm run cap:open:android
    ```
-3. Para gerar o pacote `.aab` assinado para a Play Store:
-   - Crie uma chave `.jks` e salve as credenciais em `android/keystore.properties` (arquivo ignorado pelo Git):
-     ```properties
-     storeFile=rabugento-release.jks
-     storePassword=SUA_SENHA
-     keyAlias=rabugento
-     keyPassword=SUA_SENHA
-     ```
-   - Gere o bundle de produção:
+3. Para gerar o pacote `.aab` assinado para a **Google Play Store** (sem precisar instalar Android Studio):
+   - Gere sua chave de upload uma única vez (guarde o arquivo `.jks` e a senha em local seguro — a Google exige a mesma chave em todas as atualizações):
      ```bash
-     npm run android:bundle
+     keytool -genkey -v -keystore rabugento-release.jks -alias rabugento -keyalg RSA -keysize 2048 -validity 10000
      ```
-   - O arquivo final ficará em `android/app/build/outputs/bundle/release/app-release.aab`.
+   - Converta a chave para Base64:
+     - Linux/macOS: `base64 -w 0 rabugento-release.jks` (ou `base64 -i rabugento-release.jks | tr -d '\n'`)
+     - Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("rabugento-release.jks"))`
+   - No GitHub, vá em **Settings → Secrets and variables → Actions → New repository secret** e cadastre os 4 secrets:
+     - `ANDROID_KEYSTORE_BASE64` (conteúdo Base64 do `.jks`)
+     - `ANDROID_KEYSTORE_PASSWORD` (senha do keystore)
+     - `ANDROID_KEY_ALIAS` (`rabugento`)
+     - `ANDROID_KEY_PASSWORD` (senha da chave)
+   - Rode **Actions → Build Android (APK e AAB) → Run workflow** e baixe o artefato **`rabugento-release-aab`** (`app-release.aab`) para enviar no Google Play Console.
+   - *(Opcional, localmente)*: salve `rabugento-release.jks` e `keystore.properties` dentro de `android/` e rode `npm run android:bundle` (`android/app/build/outputs/bundle/release/app-release.aab`).
