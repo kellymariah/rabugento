@@ -26,7 +26,9 @@ android {
         release {
             def envStoreFile = System.getenv('ANDROID_KEYSTORE_FILE')
             if (keystorePropertiesFile.exists()) {
-                storeFile rootProject.file(keystoreProperties['storeFile'])
+                def configuredPath = keystoreProperties['storeFile']
+                def rootKeystore = rootProject.file(configuredPath)
+                storeFile rootKeystore.exists() ? rootKeystore : file(configuredPath)
                 storePassword keystoreProperties['storePassword']
                 keyAlias keystoreProperties['keyAlias']
                 keyPassword keystoreProperties['keyPassword']
