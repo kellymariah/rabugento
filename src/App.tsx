@@ -126,7 +126,7 @@ export default function App() {
       startedAt: Date.now(),
       isDemoMode,
       immediateBlock,
-      ownerEmail: authSession?.email,
+      ownerEmail: authSession?.email ?? null,
       warn2DelaySec,
       scandalDelaySec,
     };
@@ -203,14 +203,17 @@ export default function App() {
       isDemoMode: activeSession.isDemoMode,
     };
 
-    const targetEmail = activeSession.ownerEmail ?? authSession?.email;
+    const targetEmail =
+      activeSession.ownerEmail !== undefined
+        ? activeSession.ownerEmail
+        : (authSession?.email ?? null);
     const latestHistory = loadHistory(targetEmail);
     const nextHistory = [
       record,
       ...latestHistory.filter((item) => item.id !== record.id),
     ];
     saveHistory(nextHistory, targetEmail);
-    if (targetEmail === authSession?.email) {
+    if ((targetEmail ?? null) === (authSession?.email ?? null)) {
       setHistory(nextHistory);
     }
     saveActiveSession(null);
