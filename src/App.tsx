@@ -232,6 +232,16 @@ export default function App() {
     setHistory(loadHistory(authSession?.email));
   }, [authSession?.email]);
 
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === 'rabugento:authSession:v1') {
+        setAuthSession(loadAuthSession());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   const handleLogout = () => {
     if (activeSession) return;
     if (settings.parentalLockEnabled && settings.parentalPinHash) {
