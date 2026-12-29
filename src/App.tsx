@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, History, Settings } from 'lucide-react';
+import { Clock, History, LogOut, Settings } from 'lucide-react';
 import type {
   ActiveSession,
+  AuthSession,
   RabugentoSettings,
   ReasonId,
   SessionOutcome,
@@ -14,14 +15,20 @@ import {
 import { startAppGuard, stopAppGuard } from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
+  loadActiveSession,
+  loadAuthSession,
   loadHistory,
   loadSettings,
+  logoutLocalAccount,
+  saveActiveSession,
   saveHistory,
   saveSettings,
 } from './services/storage';
 import { ActiveSessionScreen } from './components/ActiveSessionScreen';
+import { AuthScreen } from './components/AuthScreen';
 import { HistoryTab } from './components/HistoryTab';
 import { OutcomeModal } from './components/OutcomeModal';
+import { ParentalPinModal } from './components/ParentalPinModal';
 import { RequestScreen } from './components/RequestScreen';
 import { SettingsTab } from './components/SettingsTab';
 
@@ -29,13 +36,60 @@ type Tab = 'home' | 'history' | 'settings';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
+    loadAuthSession()
+  );
   const [settings, setSettings] = useState<RabugentoSettings>(() => loadSettings());
-  const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
-  const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
+  const [history, setHistory] = useState<SessionRecord[]>(() =>
+    loadHistory(loadAuthSession()?.email)
+  );
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => {
+    const currentSettings = loadSettings();
+    if (currentSettings.parentalLockEnabled && currentSettings.parentalPinHash) {
+      return loadActiveSession();
+    }
+    saveActiveSession(null);
+    return null;
+  });
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
+  const [settingsPinPrompt, setSettingsPinPrompt] = useState(false);
+  const [logoutPinPrompt, setLogoutPinPrompt] = useState(false);
+  const [nativeGuardActive, setNativeGuardActive] = useState<boolean | null>(null);
 
   useEffect(() => {
-    void stopAppGuard();
+    if (!activeSession) {
+      void stopAppGuard();
+      return;
+    }
+    if (settings.guardedApps.length > 0) {
+      const ejectOffsetSec = activeSession.immediateBlock
+        ? 0
+        : settings.ejectStage === 'warn1'
+          ? activeSession.requestedSeconds
+          : activeSession.requestedSeconds +
+            activeSession.warn2DelaySec +
+            activeSession.scandalDelaySec;
+      void startAppGuard({
+        selectedAppIds: settings.guardedApps,
+        blockBrowsers: settings.blockBrowsers,
+        blockNotifications: settings.blockNotifications,
+        blockAtMillis: activeSession.startedAt + ejectOffsetSec * 1000,
+        stopAtMillis: activeSession.immediateBlock
+          ? activeSession.startedAt + activeSession.requestedSeconds * 1000
+          : 0,
+        keepAliveOnSwipe: Boolean(
+          settings.parentalLockEnabled && settings.parentalPinHash
+        ),
+        sessionLabel: activeSession.immediateBlock
+          ? `Bloqueio imediato — ${activeSession.reasonLabel}`
+          : activeSession.reasonLabel,
+      }).then((started) => {
+        setNativeGuardActive(started);
+      });
+    } else {
+      setNativeGuardActive(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleUpdateSettings = (next: RabugentoSettings) => {
@@ -48,11 +102,13 @@ export default function App() {
     reasonId,
     reasonLabel,
     isDemoMode,
+    immediateBlock = false,
   }: {
     requestedSeconds: number;
     reasonId: ReasonId;
     reasonLabel: string;
     isDemoMode: boolean;
+    immediateBlock?: boolean;
   }) => {
     // Unlock Web Audio API on this user gesture so the 3rd-warning scandal plays reliably
     soundEngine.unlock();
@@ -67,14 +123,19 @@ export default function App() {
       requestedSeconds,
       startedAt: Date.now(),
       isDemoMode,
+      immediateBlock,
+      ownerEmail: authSession?.email,
       warn2DelaySec,
       scandalDelaySec,
     };
 
     setActiveSession(session);
+    if (settings.parentalLockEnabled && settings.parentalPinHash) {
+      saveActiveSession(session);
+    }
     setTab('home');
 
-    if (settings.notificationsEnabled) {
+    if (settings.notificationsEnabled && !immediateBlock) {
       void scheduleNativeSessionAlerts(
         requestedSeconds,
         warn2DelaySec,
@@ -83,15 +144,29 @@ export default function App() {
     }
 
     if (settings.guardedApps.length > 0) {
-      const ejectOffsetSec =
-        settings.ejectStage === 'warn1'
+      const ejectOffsetSec = immediateBlock
+        ? 0
+        : settings.ejectStage === 'warn1'
           ? requestedSeconds
           : requestedSeconds + warn2DelaySec + scandalDelaySec;
+      setNativeGuardActive(null);
       void startAppGuard({
         selectedAppIds: settings.guardedApps,
+        blockBrowsers: settings.blockBrowsers,
+        blockNotifications: settings.blockNotifications,
         blockAtMillis: session.startedAt + ejectOffsetSec * 1000,
-        sessionLabel: reasonLabel,
+        stopAtMillis: immediateBlock
+          ? session.startedAt + requestedSeconds * 1000
+          : 0,
+        keepAliveOnSwipe: Boolean(
+          settings.parentalLockEnabled && settings.parentalPinHash
+        ),
+        sessionLabel: immediateBlock ? `Bloqueio imediato — ${reasonLabel}` : reasonLabel,
+      }).then((started) => {
+        setNativeGuardActive(started);
       });
+    } else {
+      setNativeGuardActive(false);
     }
   };
 
@@ -126,16 +201,25 @@ export default function App() {
       isDemoMode: activeSession.isDemoMode,
     };
 
-    const nextHistory = [record, ...history];
-    setHistory(nextHistory);
-    saveHistory(nextHistory);
+    const targetEmail = activeSession.ownerEmail ?? authSession?.email;
+    const latestHistory = loadHistory(targetEmail);
+    const nextHistory = [
+      record,
+      ...latestHistory.filter((item) => item.id !== record.id),
+    ];
+    saveHistory(nextHistory, targetEmail);
+    if (targetEmail === authSession?.email) {
+      setHistory(nextHistory);
+    }
+    saveActiveSession(null);
     setActiveSession(null);
+    setNativeGuardActive(null);
     setLastOutcome(record);
   };
 
   const handleClearHistory = () => {
     setHistory([]);
-    saveHistory([]);
+    saveHistory([], authSession?.email);
   };
 
   const { streak, todayScandals } = useMemo(() => {
@@ -152,6 +236,35 @@ export default function App() {
     return { streak: currentStreak, todayScandals: scandalsToday };
   }, [history]);
 
+  useEffect(() => {
+    setHistory(loadHistory(authSession?.email));
+  }, [authSession?.email]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === 'rabugento:authSession:v1') {
+        setAuthSession(loadAuthSession());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const handleLogout = () => {
+    if (activeSession) return;
+    if (settings.parentalLockEnabled && settings.parentalPinHash) {
+      setLogoutPinPrompt(true);
+      return;
+    }
+    logoutLocalAccount();
+    setAuthSession(null);
+    setTab('home');
+  };
+
+  if (!authSession && !activeSession) {
+    return <AuthScreen onAuthenticated={(session) => setAuthSession(session)} />;
+  }
+
   return (
     <div className="min-h-dvh bg-[#110f14] text-stone-100 flex flex-col items-center">
       <div className="w-full max-w-md flex flex-col min-h-dvh px-4 pt-5 pb-24">
@@ -161,13 +274,26 @@ export default function App() {
             <h1 className="text-2xl font-black tracking-tight text-amber-400">
               Rabugento
             </h1>
-            <p className="text-xs text-stone-400">
-              Seu fiscal impaciente de tempo de tela
+            <p className="text-xs text-stone-400 truncate max-w-[210px]">
+              {authSession ? authSession.email : 'Seu fiscal impaciente de tempo de tela'}
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
-            v0.1
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
+              v0.2
+            </span>
+            {authSession && !activeSession && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sair da conta"
+                aria-label="Sair da conta"
+                className="p-2 rounded-full bg-stone-900 border border-stone-800 text-stone-400 hover:text-amber-300 hover:border-stone-700 transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </header>
 
         {/* Main view */}
@@ -176,6 +302,7 @@ export default function App() {
             <ActiveSessionScreen
               session={activeSession}
               settings={settings}
+              nativeGuardActive={nativeGuardActive}
               onFinishSession={handleFinishSession}
             />
           ) : tab === 'home' ? (
@@ -227,7 +354,17 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('settings')}
+              onClick={() => {
+                if (
+                  tab !== 'settings' &&
+                  settings.parentalLockEnabled &&
+                  settings.parentalPinHash
+                ) {
+                  setSettingsPinPrompt(true);
+                } else {
+                  setTab('settings');
+                }
+              }}
               className={`flex flex-col items-center gap-1 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                 tab === 'settings' ? 'text-amber-400' : 'text-stone-400 hover:text-stone-200'
               }`}
@@ -237,6 +374,36 @@ export default function App() {
             </button>
           </div>
         </nav>
+      )}
+
+      {/* Parental PIN prompt for Settings */}
+      {settingsPinPrompt && (
+        <ParentalPinModal
+          title="Modo Pais"
+          description="Digite o PIN para abrir os Ajustes."
+          expectedHash={settings.parentalPinHash}
+          onSuccess={() => {
+            setSettingsPinPrompt(false);
+            setTab('settings');
+          }}
+          onCancel={() => setSettingsPinPrompt(false)}
+        />
+      )}
+
+      {/* Parental PIN prompt for Logout */}
+      {logoutPinPrompt && (
+        <ParentalPinModal
+          title="Sair da conta"
+          description="Digite o PIN dos pais para sair da conta."
+          expectedHash={settings.parentalPinHash}
+          onSuccess={() => {
+            setLogoutPinPrompt(false);
+            logoutLocalAccount();
+            setAuthSession(null);
+            setTab('home');
+          }}
+          onCancel={() => setLogoutPinPrompt(false)}
+        />
       )}
 
       {/* Session outcome modal */}

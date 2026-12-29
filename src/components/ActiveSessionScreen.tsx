@@ -18,13 +18,15 @@ import {
   stopVibration,
   triggerVibration,
 } from '../services/nativeBridge';
-import { startAppGuard } from '../services/appBlocker';
+import { isAndroidNative, startAppGuard } from '../services/appBlocker';
 import { soundEngine } from '../services/soundEngine';
+import { ParentalPinModal } from './ParentalPinModal';
 import { RabugentoMascot } from './RabugentoMascot';
 
 interface ActiveSessionScreenProps {
   session: ActiveSession;
   settings: RabugentoSettings;
+  nativeGuardActive?: boolean | null;
   onFinishSession: (result: {
     actualSeconds: number;
     warningsTriggered: 0 | 1 | 2 | 3;
@@ -45,6 +47,7 @@ function formatClock(totalSeconds: number): string {
 export function ActiveSessionScreen({
   session,
   settings,
+  nativeGuardActive = null,
   onFinishSession,
 }: ActiveSessionScreenProps) {
   const [timeOffsetSec, setTimeOffsetSec] = useState(0);
@@ -52,6 +55,7 @@ export function ActiveSessionScreen({
   const [isBuzzing, setIsBuzzing] = useState(false);
   const [isMutedTemporarily, setIsMutedTemporarily] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
+  const [showExitPinModal, setShowExitPinModal] = useState(false);
 
   const prevStageRef = useRef<EscalationStage>('watching');
   const holdTimerRef = useRef<number | null>(null);
@@ -61,8 +65,12 @@ export function ActiveSessionScreen({
   const warn2At = session.requestedSeconds + session.warn2DelaySec;
   const scandalAt = warn2At + session.scandalDelaySec;
 
-  const stage: EscalationStage =
-    elapsedSec >= scandalAt
+  const isImmediateBlock = Boolean(session.immediateBlock);
+  const immediateDone = isImmediateBlock && elapsedSec >= session.requestedSeconds;
+
+  const stage: EscalationStage = isImmediateBlock
+    ? 'watching'
+    : elapsedSec >= scandalAt
       ? 'scandal'
       : elapsedSec >= warn2At
         ? 'warn2'
@@ -171,8 +179,9 @@ export function ActiveSessionScreen({
       0,
       Math.floor((Date.now() - session.startedAt) / 1000) + timeOffsetSec
     );
-    const liveWarnings: 0 | 1 | 2 | 3 =
-      liveElapsed >= scandalAt
+    const liveWarnings: 0 | 1 | 2 | 3 = isImmediateBlock
+      ? 0
+      : liveElapsed >= scandalAt
         ? 3
         : liveElapsed >= warn2At
           ? 2
@@ -183,6 +192,20 @@ export function ActiveSessionScreen({
       actualSeconds: liveElapsed,
       warningsTriggered: liveWarnings,
     });
+  };
+
+  const requiresPinToExit = Boolean(
+    settings.parentalLockEnabled &&
+      settings.parentalPinHash &&
+      !(isImmediateBlock && immediateDone)
+  );
+
+  const requestEndSession = () => {
+    if (requiresPinToExit) {
+      setShowExitPinModal(true);
+    } else {
+      handleEndNow();
+    }
   };
 
   const handleSkipToNextStage = () => {
@@ -205,7 +228,12 @@ export function ActiveSessionScreen({
             : session.requestedSeconds + session.warn2DelaySec + session.scandalDelaySec;
         void startAppGuard({
           selectedAppIds: settings.guardedApps,
+          blockBrowsers: settings.blockBrowsers,
+          blockNotifications: settings.blockNotifications,
           blockAtMillis: session.startedAt + (ejectOffsetSec - nextOffsetSec) * 1000,
+          keepAliveOnSwipe: Boolean(
+            settings.parentalLockEnabled && settings.parentalPinHash
+          ),
           sessionLabel: session.reasonLabel,
         });
       }
@@ -215,7 +243,7 @@ export function ActiveSessionScreen({
   // Hold-to-stop handlers for scandal mode
   const startHold = () => {
     if (!settings.holdToStopScandal || stage !== 'scandal') {
-      handleEndNow();
+      requestEndSession();
       return;
     }
     holdStartRef.current = Date.now();
@@ -228,7 +256,7 @@ export function ActiveSessionScreen({
       if (pct >= 100) {
         if (holdTimerRef.current !== null) window.clearInterval(holdTimerRef.current);
         holdTimerRef.current = null;
-        handleEndNow();
+        requestEndSession();
       }
     }, 30);
   };
@@ -364,6 +392,14 @@ export function ActiveSessionScreen({
         >
           “{message}”
         </div>
+
+        {isImmediateBlock && nativeGuardActive === false && (
+          <div className="mt-2.5 w-full rounded-2xl bg-amber-950/60 border border-amber-500/50 px-3.5 py-2.5 text-center text-xs text-amber-200 leading-snug">
+            {isAndroidNative()
+              ? 'Bloqueio nativo inativo: conceda as permissões (Acesso de Uso, Sobreposição, VPN Local ou Notificações) em Ajustes.'
+              : 'No navegador funciona apenas como cronômetro. O bloqueio real de apps, sites e notificações funciona no app Android.'}
+          </div>
+        )}
       </div>
 
       {/* 3-stage escalation tracker */}
@@ -430,7 +466,7 @@ export function ActiveSessionScreen({
         ) : (
           <button
             type="button"
-            onClick={handleEndNow}
+            onClick={requestEndSession}
             className={`w-full py-4 rounded-2xl font-bold text-base flex items-center justify-center gap-2 transition cursor-pointer ${
               stage === 'scandal'
                 ? 'bg-white text-red-700 hover:bg-red-50 shadow-lg'
@@ -438,13 +474,30 @@ export function ActiveSessionScreen({
             }`}
           >
             <CheckCircle2 className="w-5 h-5" />
-            {stage === 'scandal'
-              ? 'Ok, estou saindo da tela agora!'
-              : 'Encerrar e sair da tela'}
+            {isImmediateBlock
+              ? immediateDone
+                ? 'Tempo concluído! Desbloquear apps'
+                : requiresPinToExit
+                  ? 'Encerrar bloqueio (PIN dos pais)'
+                  : 'Encerrar bloqueio imediato'
+              : stage === 'scandal'
+                ? 'Ok, estou saindo da tela agora!'
+                : requiresPinToExit
+                  ? 'Encerrar sessão (PIN dos pais)'
+                  : 'Encerrar e sair da tela'}
           </button>
         )}
 
-        {stage !== 'scandal' && (
+        {isImmediateBlock && (
+          <div className="rounded-2xl bg-red-950/50 border border-red-500/40 px-4 py-3 text-xs text-red-200 text-center">
+            <strong>Bloqueio Imediato ativo:</strong> {settings.guardedApps.length}{' '}
+            {settings.guardedApps.length === 1 ? 'app bloqueado' : 'apps bloqueados'}
+            {settings.blockBrowsers ? ' • sites no navegador bloqueados' : ''}
+            {settings.blockNotifications ? ' • notificações silenciadas' : ''}
+          </div>
+        )}
+
+        {!isImmediateBlock && stage !== 'scandal' && (
           <button
             type="button"
             onClick={handleSkipToNextStage}
@@ -461,6 +514,19 @@ export function ActiveSessionScreen({
           </button>
         )}
       </div>
+
+      {showExitPinModal && (
+        <ParentalPinModal
+          title="Desbloquear sessão"
+          description="Digite o PIN dos pais para encerrar antes da hora."
+          expectedHash={settings.parentalPinHash}
+          onSuccess={() => {
+            setShowExitPinModal(false);
+            handleEndNow();
+          }}
+          onCancel={() => setShowExitPinModal(false)}
+        />
+      )}
     </div>
   );
 }

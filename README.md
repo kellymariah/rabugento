@@ -38,15 +38,17 @@ A cada push na `main` (ou rodando manualmente em **Actions → Build Android (AP
 
 O projeto nativo Android está em `android/` com `@capacitor/haptics`, `@capacitor/local-notifications`, o plugin nativo `AppBlocker` (`applicationId: com.kellymariah.rabugento`), ícones do Rabugento (`public/icon-512.png` para a ficha da loja) e página de política de privacidade (`public/privacidade.html`).
 
-### Fechar outros apps automaticamente (Instagram, TikTok, etc.)
+### Fechar outros apps, bloquear sites no navegador, silenciar notificações e Modo Pais
 
-No app Android, o usuário escolhe na tela inicial quais apps deseja vigiar e define em **Ajustes** se a expulsão acontece no **1º aviso** (ao acabar o tempo) ou no **3º aviso** (escândalo).
+No app Android, o usuário pode selecionar **quantos apps quiser** (Instagram, TikTok, YouTube, X, Facebook, WhatsApp, Kwai, Threads, Discord, Telegram, Roblox, Free Fire, etc.), usar o **Bloqueio Imediato (Modo Foco)** e ativar o **Modo Pais (PIN)** para travar os ajustes e impedir o encerramento antecipado sem a senha.
 
-Para funcionar em segundo plano, conceda duas permissões uma única vez em **Ajustes → Fechar outros apps (Android)**:
-1. **Acesso de Uso (`PACKAGE_USAGE_STATS`)**: permite detectar quando um dos apps escolhidos está em primeiro plano.
-2. **Exibir sobre outros apps (`SYSTEM_ALERT_WINDOW`)**: permite mandar para a tela inicial e trazer o Rabugento por cima com o aviso/escândalo.
+Para ativar todas as proteções em segundo plano, conceda as permissões em **Ajustes → Fechar outros apps (Android)**:
+1. **Acesso de Uso (`PACKAGE_USAGE_STATS`)**: detecta quando um dos apps escolhidos está em primeiro plano.
+2. **Exibir sobre outros apps (`SYSTEM_ALERT_WINDOW`)**: manda para a tela inicial e traz o Rabugento por cima com o aviso/escândalo.
+3. **VPN Local (`VpnService`)**: filtra consultas DNS localmente no aparelho (sem servidor externo) para bloquear sites das redes sociais escolhidas em qualquer navegador.
+4. **Acesso a Notificações (`NotificationListenerService`)**: silencia automaticamente notificações dos apps bloqueados durante a sessão.
 
-Na Play Store, declare o serviço em primeiro plano `specialUse` (`screen_time_limit_guard`) como monitoramento de limite de tempo de tela iniciado explicitamente pelo usuário.
+Na Play Store, declare o serviço em primeiro plano `specialUse` (`screen_time_limit_guard`) e o uso local de `VpnService` como funcionalidade principal de controle de tempo de tela / bem-estar digital iniciada explicitamente pelo usuário.
 
 1. Sincronize a build web com o projeto Android:
    ```bash

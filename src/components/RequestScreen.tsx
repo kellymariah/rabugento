@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BellRing, Clock, Flame, ShieldBan, Smartphone, Volume2, Zap } from 'lucide-react';
+import { BellRing, Clock, Flame, Lock, ShieldBan, Smartphone, Volume2, Zap } from 'lucide-react';
 import type { RabugentoSettings, ReasonId } from '../types/rabugento';
 import { REASON_OPTIONS } from '../services/dialogues';
 import { isAndroidNative, SOCIAL_APP_PRESETS } from '../services/appBlocker';
@@ -15,6 +15,7 @@ interface RequestScreenProps {
     reasonId: ReasonId;
     reasonLabel: string;
     isDemoMode: boolean;
+    immediateBlock?: boolean;
   }) => void;
 }
 
@@ -48,12 +49,26 @@ export function RequestScreen({
   const [reasonId, setReasonId] = useState<ReasonId>('redes');
   const [showAllApps, setShowAllApps] = useState<boolean>(false);
 
+  const parentalLocked = Boolean(
+    settings.parentalLockEnabled && settings.parentalPinHash
+  );
+
   const toggleGuardedApp = (appId: string) => {
+    if (parentalLocked) return;
     const exists = settings.guardedApps.includes(appId);
     const guardedApps = exists
       ? settings.guardedApps.filter((id) => id !== appId)
       : [...settings.guardedApps, appId];
     onUpdateSettings({ ...settings, guardedApps });
+  };
+
+  const handleSelectAllApps = () => {
+    if (parentalLocked) return;
+    const allSelected = settings.guardedApps.length === SOCIAL_APP_PRESETS.length;
+    onUpdateSettings({
+      ...settings,
+      guardedApps: allSelected ? [] : SOCIAL_APP_PRESETS.map((a) => a.id),
+    });
   };
 
   const hours = Math.min(24, Math.max(0, parseInt(hoursInput || '0', 10) || 0));
@@ -82,6 +97,17 @@ export function RequestScreen({
       reasonId: selectedReason.id,
       reasonLabel: selectedReason.label,
       isDemoMode: false,
+    });
+  };
+
+  const handleStartImmediateBlock = () => {
+    if (totalMinutes <= 0 || settings.guardedApps.length === 0) return;
+    onStartSession({
+      requestedSeconds: totalMinutes * 60,
+      reasonId: selectedReason.id,
+      reasonLabel: selectedReason.label,
+      isDemoMode: false,
+      immediateBlock: true,
     });
   };
 
@@ -238,16 +264,33 @@ export function RequestScreen({
         </div>
       </section>
 
-      {/* Guarded apps selector (Android blocker) */}
+      {/* Guarded apps selector (Android blocker — unlimited apps) */}
       <section className="rounded-3xl bg-stone-900/80 border border-stone-800 p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-stone-400 flex items-center gap-2">
             <ShieldBan className="w-4 h-4 text-red-400" />
-            Apps para fechar ao estourar
+            Apps para bloquear
           </h2>
-          <span className="text-xs font-semibold text-amber-300">
-            {settings.guardedApps.length} {settings.guardedApps.length === 1 ? 'app' : 'apps'}
-          </span>
+          <div className="flex items-center gap-2">
+            {parentalLocked ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 bg-amber-400/10 border border-amber-400/30 px-2 py-0.5 rounded-full">
+                <Lock className="w-3 h-3" /> Modo Pais
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSelectAllApps}
+                className="text-[11px] font-semibold text-stone-400 hover:text-amber-300 cursor-pointer"
+              >
+                {settings.guardedApps.length === SOCIAL_APP_PRESETS.length
+                  ? 'Limpar'
+                  : 'Selecionar todos'}
+              </button>
+            )}
+            <span className="text-xs font-semibold text-amber-300">
+              {settings.guardedApps.length} {settings.guardedApps.length === 1 ? 'app' : 'apps'}
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -257,8 +300,11 @@ export function RequestScreen({
               <button
                 key={app.id}
                 type="button"
+                disabled={parentalLocked}
                 onClick={() => toggleGuardedApp(app.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
+                  parentalLocked ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'
+                } ${
                   selected
                     ? 'bg-red-500/20 text-red-200 border border-red-400/70'
                     : 'bg-stone-800/70 text-stone-300 border border-stone-700/60 hover:bg-stone-800'
@@ -282,8 +328,8 @@ export function RequestScreen({
 
         <p className="text-[11px] text-stone-400 leading-snug">
           {isAndroidNative()
-            ? 'Ative "Acesso de Uso" e "Exibir por cima" em Ajustes para o Rabugento fechar esses apps automaticamente.'
-            : 'No app Android, o Rabugento fecha automaticamente esses apps e sobe o escândalo por cima.'}
+            ? 'Escolha quantos apps quiser. Ative as permissões em Ajustes para fechar apps, bloquear sites no navegador e silenciar notificações.'
+            : 'Escolha quantos apps quiser — no app Android o Rabugento fecha os apps, bloqueia os sites no navegador e silencia notificações.'}
         </p>
       </section>
 
@@ -326,6 +372,18 @@ export function RequestScreen({
           {totalMinutes > 0
             ? `Pedir ${formatDurationLabel(totalMinutes)} ao Rabugento`
             : 'Escolha um tempo acima'}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleStartImmediateBlock}
+          disabled={totalMinutes <= 0 || settings.guardedApps.length === 0}
+          className="w-full py-3.5 rounded-2xl bg-red-600/90 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-red-600/20 transition cursor-pointer"
+        >
+          <ShieldBan className="w-4 h-4" />
+          {totalMinutes > 0 && settings.guardedApps.length > 0
+            ? `Bloqueio imediato por ${formatDurationLabel(totalMinutes)} (${settings.guardedApps.length} ${settings.guardedApps.length === 1 ? 'app' : 'apps'})`
+            : 'Selecione apps acima para Bloqueio Imediato'}
         </button>
 
         <button
