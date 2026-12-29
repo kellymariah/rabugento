@@ -232,11 +232,12 @@ function loadLocalAccounts(): Record<string, LocalAccount> {
   }
 }
 
-function saveLocalAccounts(accounts: Record<string, LocalAccount>): void {
+function saveLocalAccounts(accounts: Record<string, LocalAccount>): boolean {
   try {
     localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+    return true;
   } catch {
-    // Ignore storage quota issues
+    return false;
   }
 }
 
@@ -343,7 +344,12 @@ export async function registerLocalAccount(
     salt,
     createdAt: Date.now(),
   };
-  saveLocalAccounts(accounts);
+  if (!saveLocalAccounts(accounts)) {
+    return {
+      ok: false,
+      error: 'Não foi possível salvar a conta neste aparelho (armazenamento indisponível).',
+    };
+  }
   resetAuthFailures();
   const session: AuthSession = { email, loggedInAt: Date.now() };
   saveAuthSession(session);
