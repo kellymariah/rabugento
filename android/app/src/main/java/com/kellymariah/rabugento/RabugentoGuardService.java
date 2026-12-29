@@ -27,6 +27,7 @@ public class RabugentoGuardService extends Service {
     public static final String EXTRA_BLOCK_BROWSERS = "block_browsers";
     public static final String EXTRA_BLOCK_NOTIFICATIONS = "block_notifications";
     public static final String EXTRA_BLOCK_AT = "block_at_millis";
+    public static final String EXTRA_STOP_AT = "stop_at_millis";
     public static final String EXTRA_LABEL = "session_label";
 
     private static final String GUARD_CHANNEL_ID = "rabugento_guard_service";
@@ -42,6 +43,7 @@ public class RabugentoGuardService extends Service {
     private boolean vpnStarted = false;
     private boolean notificationsCleared = false;
     private long blockAtMillis = 0L;
+    private long stopAtMillis = 0L;
     private long lastEjectAtMillis = 0L;
     private String lastForegroundPackage = null;
     private boolean isRunning = false;
@@ -77,6 +79,7 @@ public class RabugentoGuardService extends Service {
         blockBrowsers = intent.getBooleanExtra(EXTRA_BLOCK_BROWSERS, false);
         blockNotifications = intent.getBooleanExtra(EXTRA_BLOCK_NOTIFICATIONS, false);
         blockAtMillis = intent.getLongExtra(EXTRA_BLOCK_AT, System.currentTimeMillis());
+        stopAtMillis = intent.getLongExtra(EXTRA_STOP_AT, 0L);
         String label = intent.getStringExtra(EXTRA_LABEL);
         if (label == null || label.isEmpty()) {
             label = "Sessão ativa";
@@ -87,7 +90,7 @@ public class RabugentoGuardService extends Service {
             return START_NOT_STICKY;
         }
 
-        BlockerState.start(guardedPackages, blockAtMillis, blockNotifications);
+        BlockerState.start(guardedPackages, blockAtMillis, stopAtMillis, blockNotifications);
 
         ensureGuardChannel();
         Notification notification = buildNotification(label, guardedPackages.size());
@@ -139,6 +142,14 @@ public class RabugentoGuardService extends Service {
 
     private void checkForegroundApp() {
         long now = System.currentTimeMillis();
+        if (stopAtMillis > 0L && now >= stopAtMillis) {
+            isRunning = false;
+            handler.removeCallbacks(pollRunnable);
+            stopVpnBlocker();
+            BlockerState.stop();
+            stopSelf();
+            return;
+        }
         // Keep tracking foreground package throughout the session so long stays
         // in Instagram/TikTok are still detected immediately when blockAtMillis arrives.
         String fgPackage = detectForegroundPackage(now);

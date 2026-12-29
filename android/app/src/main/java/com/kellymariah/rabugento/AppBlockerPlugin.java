@@ -153,6 +153,7 @@ public class AppBlockerPlugin extends Plugin {
         }
 
         Long blockAt = call.getLong("blockAtMillis", System.currentTimeMillis());
+        Long stopAt = call.getLong("stopAtMillis", 0L);
         String label = call.getString("sessionLabel", "Sessão ativa");
 
         Intent serviceIntent = new Intent(ctx, RabugentoGuardService.class);
@@ -163,6 +164,10 @@ public class AppBlockerPlugin extends Plugin {
         serviceIntent.putExtra(
             RabugentoGuardService.EXTRA_BLOCK_AT,
             blockAt != null ? blockAt : System.currentTimeMillis()
+        );
+        serviceIntent.putExtra(
+            RabugentoGuardService.EXTRA_STOP_AT,
+            stopAt != null ? stopAt : 0L
         );
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_LABEL, label);
 

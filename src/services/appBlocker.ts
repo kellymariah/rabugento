@@ -131,6 +131,7 @@ interface AppBlockerPluginInterface {
     blockBrowsers: boolean;
     blockNotifications: boolean;
     blockAtMillis: number;
+    stopAtMillis?: number;
     sessionLabel: string;
   }): Promise<{ started: boolean }>;
   stopGuard(): Promise<void>;
@@ -219,6 +220,7 @@ export async function startAppGuard(params: {
   blockBrowsers: boolean;
   blockNotifications: boolean;
   blockAtMillis: number;
+  stopAtMillis?: number;
   sessionLabel: string;
 }): Promise<void> {
   if (!isAndroidNative()) return;
@@ -232,6 +234,7 @@ export async function startAppGuard(params: {
       blockBrowsers: params.blockBrowsers,
       blockNotifications: params.blockNotifications,
       blockAtMillis: params.blockAtMillis,
+      stopAtMillis: params.stopAtMillis ?? 0,
       sessionLabel: params.sessionLabel,
     });
   } catch {

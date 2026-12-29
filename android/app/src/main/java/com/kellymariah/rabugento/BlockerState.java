@@ -12,17 +12,24 @@ public final class BlockerState {
     private static volatile boolean active = false;
     private static volatile boolean blockNotifications = false;
     private static volatile long blockAtMillis = 0L;
+    private static volatile long stopAtMillis = 0L;
     private static volatile Set<String> guardedPackages = Collections.emptySet();
 
     private BlockerState() {}
 
-    public static void start(Collection<String> packages, long blockAt, boolean muteNotifications) {
+    public static void start(
+        Collection<String> packages,
+        long blockAt,
+        long stopAt,
+        boolean muteNotifications
+    ) {
         Set<String> copy = new HashSet<>();
         if (packages != null) {
             copy.addAll(packages);
         }
         guardedPackages = Collections.unmodifiableSet(copy);
         blockAtMillis = blockAt;
+        stopAtMillis = stopAt;
         blockNotifications = muteNotifications;
         active = !copy.isEmpty();
     }
@@ -31,6 +38,7 @@ public final class BlockerState {
         active = false;
         blockNotifications = false;
         blockAtMillis = 0L;
+        stopAtMillis = 0L;
         guardedPackages = Collections.emptySet();
     }
 
@@ -38,7 +46,11 @@ public final class BlockerState {
         if (!active || !blockNotifications || packageName == null) {
             return false;
         }
-        if (System.currentTimeMillis() < blockAtMillis) {
+        long now = System.currentTimeMillis();
+        if (now < blockAtMillis) {
+            return false;
+        }
+        if (stopAtMillis > 0L && now >= stopAtMillis) {
             return false;
         }
         return guardedPackages.contains(packageName);

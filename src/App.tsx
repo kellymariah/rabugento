@@ -98,6 +98,9 @@ export default function App() {
         blockBrowsers: settings.blockBrowsers,
         blockNotifications: settings.blockNotifications,
         blockAtMillis: session.startedAt + ejectOffsetSec * 1000,
+        stopAtMillis: immediateBlock
+          ? session.startedAt + requestedSeconds * 1000
+          : 0,
         sessionLabel: immediateBlock ? `Bloqueio imediato — ${reasonLabel}` : reasonLabel,
       });
     }
