@@ -124,6 +124,7 @@ export default function App() {
       startedAt: Date.now(),
       isDemoMode,
       immediateBlock,
+      ownerEmail: authSession?.email,
       warn2DelaySec,
       scandalDelaySec,
     };
@@ -200,9 +201,13 @@ export default function App() {
       isDemoMode: activeSession.isDemoMode,
     };
 
-    const nextHistory = [record, ...history];
-    setHistory(nextHistory);
-    saveHistory(nextHistory, authSession?.email);
+    const targetEmail = activeSession.ownerEmail ?? authSession?.email;
+    const latestHistory = loadHistory(targetEmail);
+    const nextHistory = [record, ...latestHistory];
+    saveHistory(nextHistory, targetEmail);
+    if (targetEmail === authSession?.email) {
+      setHistory(nextHistory);
+    }
     saveActiveSession(null);
     setActiveSession(null);
     setNativeGuardActive(null);
