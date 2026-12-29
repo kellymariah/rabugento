@@ -10,6 +10,7 @@ import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -22,6 +23,9 @@ import java.util.Set;
 
 public class RabugentoGuardService extends Service {
     public static final String EXTRA_PACKAGES = "guarded_packages";
+    public static final String EXTRA_DOMAINS = "guarded_domains";
+    public static final String EXTRA_BLOCK_BROWSERS = "block_browsers";
+    public static final String EXTRA_BLOCK_NOTIFICATIONS = "block_notifications";
     public static final String EXTRA_BLOCK_AT = "block_at_millis";
     public static final String EXTRA_LABEL = "session_label";
 
@@ -32,6 +36,11 @@ public class RabugentoGuardService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Set<String> guardedPackages = new HashSet<>();
+    private final ArrayList<String> guardedDomains = new ArrayList<>();
+    private boolean blockBrowsers = false;
+    private boolean blockNotifications = false;
+    private boolean vpnStarted = false;
+    private boolean notificationsCleared = false;
     private long blockAtMillis = 0L;
     private long lastEjectAtMillis = 0L;
     private String lastForegroundPackage = null;
@@ -58,16 +67,27 @@ public class RabugentoGuardService extends Service {
         if (list != null) {
             guardedPackages.addAll(list);
         }
+
+        ArrayList<String> domains = intent.getStringArrayListExtra(EXTRA_DOMAINS);
+        guardedDomains.clear();
+        if (domains != null) {
+            guardedDomains.addAll(domains);
+        }
+
+        blockBrowsers = intent.getBooleanExtra(EXTRA_BLOCK_BROWSERS, false);
+        blockNotifications = intent.getBooleanExtra(EXTRA_BLOCK_NOTIFICATIONS, false);
         blockAtMillis = intent.getLongExtra(EXTRA_BLOCK_AT, System.currentTimeMillis());
         String label = intent.getStringExtra(EXTRA_LABEL);
         if (label == null || label.isEmpty()) {
             label = "Sessão ativa";
         }
 
-        if (guardedPackages.isEmpty()) {
+        if (guardedPackages.isEmpty() && (!blockBrowsers || guardedDomains.isEmpty())) {
             stopSelf();
             return START_NOT_STICKY;
         }
+
+        BlockerState.start(guardedPackages, blockAtMillis, blockNotifications);
 
         ensureGuardChannel();
         Notification notification = buildNotification(label, guardedPackages.size());
@@ -82,6 +102,8 @@ public class RabugentoGuardService extends Service {
         }
 
         isRunning = true;
+        vpnStarted = false;
+        notificationsCleared = false;
         lastForegroundPackage = null;
         lastEjectAtMillis = 0L;
         handler.removeCallbacks(pollRunnable);
@@ -92,8 +114,10 @@ public class RabugentoGuardService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Stop guarding if the user removes Rabugento from Recents so it never
+        // Stop guarding and VPN if the user removes Rabugento from Recents so it never
         // leaves an orphaned blocker with no active session screen to dismiss it.
+        stopVpnBlocker();
+        BlockerState.stop();
         stopSelf();
         super.onTaskRemoved(rootIntent);
     }
@@ -102,6 +126,8 @@ public class RabugentoGuardService extends Service {
     public void onDestroy() {
         isRunning = false;
         handler.removeCallbacks(pollRunnable);
+        stopVpnBlocker();
+        BlockerState.stop();
         super.onDestroy();
     }
 
@@ -119,6 +145,16 @@ public class RabugentoGuardService extends Service {
         if (now < blockAtMillis) {
             return;
         }
+
+        if (blockNotifications && !notificationsCleared) {
+            notificationsCleared = true;
+            RabugentoNotificationListener.clearActiveGuardedNotifications();
+        }
+
+        if (blockBrowsers && !guardedDomains.isEmpty() && !vpnStarted) {
+            startVpnBlocker();
+        }
+
         if (now - lastEjectAtMillis < EJECT_COOLDOWN_MS) {
             return;
         }
@@ -126,6 +162,32 @@ public class RabugentoGuardService extends Service {
         if (fgPackage != null && guardedPackages.contains(fgPackage)) {
             lastEjectAtMillis = now;
             ejectAndShowRabugento();
+        }
+    }
+
+    private void startVpnBlocker() {
+        try {
+            if (VpnService.prepare(this) != null) {
+                return; // VPN permission not granted
+            }
+            Intent vpnIntent = new Intent(this, RabugentoVpnService.class);
+            vpnIntent.setAction(RabugentoVpnService.ACTION_START);
+            vpnIntent.putStringArrayListExtra(RabugentoVpnService.EXTRA_DOMAINS, guardedDomains);
+            startService(vpnIntent);
+            vpnStarted = true;
+        } catch (Exception ignored) {
+            // Best-effort local DNS VPN start
+        }
+    }
+
+    private void stopVpnBlocker() {
+        try {
+            Intent vpnIntent = new Intent(this, RabugentoVpnService.class);
+            vpnIntent.setAction(RabugentoVpnService.ACTION_STOP);
+            startService(vpnIntent);
+            vpnStarted = false;
+        } catch (Exception ignored) {
+            // Best-effort VPN stop
         }
     }
 
@@ -193,7 +255,7 @@ public class RabugentoGuardService extends Service {
         String plural = appCount == 1 ? "1 app vigiado" : appCount + " apps vigiados";
         return new NotificationCompat.Builder(this, GUARD_CHANNEL_ID)
             .setContentTitle("Rabugento de olho (" + plural + ")")
-            .setContentText(label + " — se passar do limite eu fecho o app!")
+            .setContentText(label + " — bloqueio ativo de apps e sites!")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setContentIntent(pendingIntent)

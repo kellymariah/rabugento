@@ -22,6 +22,7 @@ import {
 import { ActiveSessionScreen } from './components/ActiveSessionScreen';
 import { HistoryTab } from './components/HistoryTab';
 import { OutcomeModal } from './components/OutcomeModal';
+import { ParentalPinModal } from './components/ParentalPinModal';
 import { RequestScreen } from './components/RequestScreen';
 import { SettingsTab } from './components/SettingsTab';
 
@@ -33,6 +34,7 @@ export default function App() {
   const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
+  const [settingsPinPrompt, setSettingsPinPrompt] = useState(false);
 
   useEffect(() => {
     void stopAppGuard();
@@ -48,11 +50,13 @@ export default function App() {
     reasonId,
     reasonLabel,
     isDemoMode,
+    immediateBlock = false,
   }: {
     requestedSeconds: number;
     reasonId: ReasonId;
     reasonLabel: string;
     isDemoMode: boolean;
+    immediateBlock?: boolean;
   }) => {
     // Unlock Web Audio API on this user gesture so the 3rd-warning scandal plays reliably
     soundEngine.unlock();
@@ -67,6 +71,7 @@ export default function App() {
       requestedSeconds,
       startedAt: Date.now(),
       isDemoMode,
+      immediateBlock,
       warn2DelaySec,
       scandalDelaySec,
     };
@@ -74,7 +79,7 @@ export default function App() {
     setActiveSession(session);
     setTab('home');
 
-    if (settings.notificationsEnabled) {
+    if (settings.notificationsEnabled && !immediateBlock) {
       void scheduleNativeSessionAlerts(
         requestedSeconds,
         warn2DelaySec,
@@ -83,14 +88,17 @@ export default function App() {
     }
 
     if (settings.guardedApps.length > 0) {
-      const ejectOffsetSec =
-        settings.ejectStage === 'warn1'
+      const ejectOffsetSec = immediateBlock
+        ? 0
+        : settings.ejectStage === 'warn1'
           ? requestedSeconds
           : requestedSeconds + warn2DelaySec + scandalDelaySec;
       void startAppGuard({
         selectedAppIds: settings.guardedApps,
+        blockBrowsers: settings.blockBrowsers,
+        blockNotifications: settings.blockNotifications,
         blockAtMillis: session.startedAt + ejectOffsetSec * 1000,
-        sessionLabel: reasonLabel,
+        sessionLabel: immediateBlock ? `Bloqueio imediato — ${reasonLabel}` : reasonLabel,
       });
     }
   };
@@ -227,7 +235,17 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('settings')}
+              onClick={() => {
+                if (
+                  tab !== 'settings' &&
+                  settings.parentalLockEnabled &&
+                  settings.parentalPinHash
+                ) {
+                  setSettingsPinPrompt(true);
+                } else {
+                  setTab('settings');
+                }
+              }}
               className={`flex flex-col items-center gap-1 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                 tab === 'settings' ? 'text-amber-400' : 'text-stone-400 hover:text-stone-200'
               }`}
@@ -237,6 +255,20 @@ export default function App() {
             </button>
           </div>
         </nav>
+      )}
+
+      {/* Parental PIN prompt for Settings */}
+      {settingsPinPrompt && (
+        <ParentalPinModal
+          title="Modo Pais"
+          description="Digite o PIN para abrir os Ajustes."
+          expectedHash={settings.parentalPinHash}
+          onSuccess={() => {
+            setSettingsPinPrompt(false);
+            setTab('settings');
+          }}
+          onCancel={() => setSettingsPinPrompt(false)}
+        />
       )}
 
       {/* Session outcome modal */}

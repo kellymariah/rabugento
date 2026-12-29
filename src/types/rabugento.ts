@@ -35,6 +35,14 @@ export interface RabugentoSettings {
   guardedApps: string[];
   /** Stage at which Android ejects the user from guarded apps */
   ejectStage: EjectStage;
+  /** Block selected social sites in Android browsers via local DNS VpnService */
+  blockBrowsers: boolean;
+  /** Silence notifications from selected apps during blocking */
+  blockNotifications: boolean;
+  /** Parental PIN lock enabled (protects settings & early exit) */
+  parentalLockEnabled: boolean;
+  /** SHA-256 hash of the 4-digit parental PIN */
+  parentalPinHash: string | null;
 }
 
 export interface ActiveSession {
@@ -44,6 +52,8 @@ export interface ActiveSession {
   requestedSeconds: number;
   startedAt: number;
   isDemoMode: boolean;
+  /** Immediate focus lock: blocks guarded apps, sites & notifications from second 0 */
+  immediateBlock?: boolean;
   /** Effective delays in seconds for this session */
   warn2DelaySec: number;
   scandalDelaySec: number;

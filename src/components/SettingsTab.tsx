@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, RefreshCw, ShieldAlert, ShieldBan, Smartphone, Volume2 } from 'lucide-react';
+import { Bell, BellOff, CheckCircle2, Globe, Lock, RefreshCw, ShieldAlert, ShieldBan, Smartphone, Volume2 } from 'lucide-react';
 import type { RabugentoSettings, SoundStyle } from '../types/rabugento';
 import {
   isNativeApp,
@@ -9,10 +9,13 @@ import {
 import {
   checkBlockerPermissions,
   isAndroidNative,
+  requestNotificationListenerPermission,
   requestOverlayPermission,
   requestUsageStatsPermission,
+  requestVpnPermission,
   type BlockerPermissions,
 } from '../services/appBlocker';
+import { hashParentalPin } from '../services/storage';
 import { soundEngine } from '../services/soundEngine';
 
 interface SettingsTabProps {
@@ -37,11 +40,36 @@ export function SettingsTab({ settings, onChange }: SettingsTabProps) {
   const [blockerPerms, setBlockerPerms] = useState<BlockerPermissions>({
     usageStats: false,
     overlay: false,
+    vpn: false,
+    notificationListener: false,
   });
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinFeedback, setPinFeedback] = useState('');
 
   const refreshBlockerPermissions = async () => {
     const perms = await checkBlockerPermissions();
     setBlockerPerms(perms);
+  };
+
+  const handleSaveParentalPin = async () => {
+    if (newPin.length < 4) {
+      setPinFeedback('O PIN precisa ter pelo menos 4 dígitos.');
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setPinFeedback('Os dois PINs não coincidem.');
+      return;
+    }
+    const hash = await hashParentalPin(newPin);
+    onChange({
+      ...settings,
+      parentalLockEnabled: true,
+      parentalPinHash: hash,
+    });
+    setNewPin('');
+    setConfirmPin('');
+    setPinFeedback('Modo Pais ativado com sucesso!');
   };
 
   useEffect(() => {
@@ -286,6 +314,52 @@ export function SettingsTab({ settings, onChange }: SettingsTabProps) {
           </div>
         </div>
 
+        <div className="space-y-3 pt-1">
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <div className="flex items-start gap-2.5">
+              <Globe className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+              <div>
+                <div className="text-xs font-semibold text-stone-100">
+                  Bloquear sites no navegador (VPN local)
+                </div>
+                <div className="text-[11px] text-stone-400">
+                  Impede abrir instagram.com, tiktok.com etc. no Chrome/Firefox sem servidor externo
+                </div>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.blockBrowsers}
+              onChange={(e) =>
+                onChange({ ...settings, blockBrowsers: e.target.checked })
+              }
+              className="w-5 h-5 accent-red-500 cursor-pointer"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <div className="flex items-start gap-2.5">
+              <BellOff className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
+              <div>
+                <div className="text-xs font-semibold text-stone-100">
+                  Silenciar notificações dos apps bloqueados
+                </div>
+                <div className="text-[11px] text-stone-400">
+                  Remove alertas dos apps escolhidos enquanto o bloqueio estiver ativo
+                </div>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.blockNotifications}
+              onChange={(e) =>
+                onChange({ ...settings, blockNotifications: e.target.checked })
+              }
+              className="w-5 h-5 accent-amber-400 cursor-pointer"
+            />
+          </label>
+        </div>
+
         {isAndroidNative() ? (
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between gap-2 rounded-2xl bg-stone-800/70 border border-stone-700/60 p-3">
@@ -335,11 +409,135 @@ export function SettingsTab({ settings, onChange }: SettingsTabProps) {
                 </button>
               )}
             </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-stone-800/70 border border-stone-700/60 p-3">
+              <div>
+                <div className="text-xs font-semibold text-stone-100">
+                  3. VPN Local (bloquear sites no navegador)
+                </div>
+                <div className="text-[11px] text-stone-400">
+                  {blockerPerms.vpn ? 'Permissão ativa' : 'Bloqueia domínios localmente no Chrome/Firefox'}
+                </div>
+              </div>
+              {blockerPerms.vpn ? (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 shrink-0">
+                  <CheckCircle2 className="w-4 h-4" /> OK
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await requestVpnPermission();
+                    await refreshBlockerPermissions();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-400 text-stone-950 text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  Ativar
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-stone-800/70 border border-stone-700/60 p-3">
+              <div>
+                <div className="text-xs font-semibold text-stone-100">
+                  4. Acesso a Notificações (silenciar apps)
+                </div>
+                <div className="text-[11px] text-stone-400">
+                  {blockerPerms.notificationListener
+                    ? 'Permissão ativa'
+                    : 'Remove notificações dos apps bloqueados'}
+                </div>
+              </div>
+              {blockerPerms.notificationListener ? (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 shrink-0">
+                  <CheckCircle2 className="w-4 h-4" /> OK
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void requestNotificationListenerPermission()}
+                  className="px-3 py-1.5 rounded-xl bg-amber-400 text-stone-950 text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  Ativar
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <p className="text-xs text-stone-400 leading-relaxed">
-            No navegador não é possível fechar outros apps. Assim que instalar o app Android, os botões para liberar <strong>Acesso de Uso</strong> e <strong>Exibir sobre outros apps</strong> aparecem aqui automaticamente.
+            No navegador não é possível fechar outros apps. Assim que instalar o app Android, os botões para liberar <strong>Acesso de Uso</strong>, <strong>Exibir sobre outros apps</strong>, <strong>VPN Local</strong> e <strong>Acesso a Notificações</strong> aparecem aqui automaticamente.
           </p>
+        )}
+      </section>
+
+      {/* Parental Lock (PIN) */}
+      <section className="rounded-3xl bg-stone-900/80 border border-stone-800 p-5 space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-stone-400 flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-400" />
+            Modo Pais (Senha PIN)
+          </h2>
+          {settings.parentalLockEnabled && settings.parentalPinHash && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+              Ativo
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs text-stone-400 leading-relaxed">
+          Quando ativo, exige a senha PIN dos pais para abrir os <strong>Ajustes</strong>, mudar os apps bloqueados ou encerrar um bloqueio antes do tempo terminar.
+        </p>
+
+        {settings.parentalLockEnabled && settings.parentalPinHash && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange({ ...settings, parentalLockEnabled: false });
+              setPinFeedback('Modo Pais desativado.');
+            }}
+            className="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-xs font-semibold text-stone-200 cursor-pointer"
+          >
+            Desativar Modo Pais
+          </button>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            value={newPin}
+            onChange={(e) => {
+              setNewPin(e.target.value.replace(/\D/g, ''));
+              setPinFeedback('');
+            }}
+            placeholder="Novo PIN (4+ dígitos)"
+            className="rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-amber-400"
+          />
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            value={confirmPin}
+            onChange={(e) => {
+              setConfirmPin(e.target.value.replace(/\D/g, ''));
+              setPinFeedback('');
+            }}
+            placeholder="Confirmar PIN"
+            className="rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-amber-400"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleSaveParentalPin()}
+          className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-bold cursor-pointer"
+        >
+          {settings.parentalPinHash ? 'Atualizar e ativar PIN dos pais' : 'Criar e ativar PIN dos pais'}
+        </button>
+
+        {pinFeedback && (
+          <p className="text-xs text-amber-300 text-center">{pinFeedback}</p>
         )}
       </section>
 

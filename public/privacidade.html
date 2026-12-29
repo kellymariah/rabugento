@@ -52,6 +52,8 @@
         <li><strong>Acesso de Uso (<code>PACKAGE_USAGE_STATS</code>):</strong> opcional; usado localmente apenas durante uma sessão ativa para detectar quando um dos aplicativos escolhidos por você está aberto após o limite. Nenhum histórico de uso é enviado para fora do aparelho.</li>
         <li><strong>Exibir sobre outros apps (<code>SYSTEM_ALERT_WINDOW</code>):</strong> opcional; permite trazer o Rabugento para frente quando o tempo acabar em um aplicativo vigiado.</li>
         <li><strong>Serviço em primeiro plano (<code>specialUse</code>):</strong> mantém o monitoramento do limite de tempo de tela ativo enquanto uma sessão escolhida por você está em andamento, exibindo notificação persistente.</li>
+        <li><strong>VPN Local (<code>VpnService</code>):</strong> opcional; cria uma interface VPN 100% local no próprio aparelho apenas para filtrar consultas DNS dos sites escolhidos por você (como instagram.com ou tiktok.com) durante o bloqueio. Nenhum tráfego é enviado para servidores VPN externos nem registrado.</li>
+        <li><strong>Acesso a Notificações (<code>NotificationListenerService</code>):</strong> opcional; usado exclusivamente para silenciar/remover notificações dos aplicativos bloqueados enquanto a sessão de bloqueio estiver ativa. O conteúdo das notificações não é armazenado nem compartilhado.</li>
       </ul>
 
       <h2>3. Exclusão de dados</h2>

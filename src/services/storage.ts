@@ -12,6 +12,10 @@ export const DEFAULT_SETTINGS: RabugentoSettings = {
   notificationsEnabled: false,
   guardedApps: ['instagram', 'tiktok'],
   ejectStage: 'scandal',
+  blockBrowsers: true,
+  blockNotifications: true,
+  parentalLockEnabled: false,
+  parentalPinHash: null,
 };
 
 export function loadSettings(): RabugentoSettings {
@@ -49,4 +53,30 @@ export function saveHistory(records: SessionRecord[]): void {
   } catch {
     // Ignore storage quota issues
   }
+}
+
+export async function hashParentalPin(pin: string): Promise<string> {
+  const salted = `rabugento-pin-v1:${pin.trim()}`;
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const data = new TextEncoder().encode(salted);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  let hash = 2166136261;
+  for (let i = 0; i < salted.length; i++) {
+    hash ^= salted.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `fnv1a:${(hash >>> 0).toString(16)}`;
+}
+
+export async function verifyParentalPin(
+  pin: string,
+  expectedHash: string | null
+): Promise<boolean> {
+  if (!expectedHash) return false;
+  const candidate = await hashParentalPin(pin);
+  return candidate === expectedHash;
 }
