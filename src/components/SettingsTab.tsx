@@ -20,6 +20,8 @@ import { soundEngine } from '../services/soundEngine';
 
 interface SettingsTabProps {
   settings: RabugentoSettings;
+  authEmail: string | null;
+  onOpenAuth: () => void;
   onChange: (next: RabugentoSettings) => void;
 }
 
@@ -36,7 +38,12 @@ const SOUND_STYLES: Array<{ id: SoundStyle; label: string; desc: string }> = [
   { id: 'chaos', label: 'Despertador Caótico', desc: 'Bipes acelerados estilo alarme antigo' },
 ];
 
-export function SettingsTab({ settings, onChange }: SettingsTabProps) {
+export function SettingsTab({
+  settings,
+  authEmail,
+  onOpenAuth,
+  onChange,
+}: SettingsTabProps) {
   const [blockerPerms, setBlockerPerms] = useState<BlockerPermissions>({
     usageStats: false,
     overlay: false,
@@ -52,7 +59,17 @@ export function SettingsTab({ settings, onChange }: SettingsTabProps) {
     setBlockerPerms(perms);
   };
 
+  const isBoundParentLoggedIn = Boolean(
+    authEmail &&
+      (!settings.parentAccountEmail ||
+        authEmail.toLowerCase() === settings.parentAccountEmail.toLowerCase())
+  );
+
   const handleSaveParentalPin = async () => {
+    if (!isBoundParentLoggedIn || !authEmail) {
+      setPinFeedback('Entre na Conta dos Pais para criar ou alterar o PIN.');
+      return;
+    }
     if (newPin.length < 4) {
       setPinFeedback('O PIN precisa ter pelo menos 4 dígitos.');
       return;
@@ -66,10 +83,11 @@ export function SettingsTab({ settings, onChange }: SettingsTabProps) {
       ...settings,
       parentalLockEnabled: true,
       parentalPinHash: hash,
+      parentAccountEmail: settings.parentAccountEmail ?? authEmail,
     });
     setNewPin('');
     setConfirmPin('');
-    setPinFeedback('Modo Pais ativado com sucesso!');
+    setPinFeedback('Modo Pais ativado e vinculado à conta dos pais!');
   };
 
   useEffect(() => {
@@ -488,53 +506,80 @@ export function SettingsTab({ settings, onChange }: SettingsTabProps) {
           Quando ativo, exige a senha PIN dos pais para abrir os <strong>Ajustes</strong>, mudar os apps bloqueados ou encerrar um bloqueio antes do tempo terminar.
         </p>
 
-        {settings.parentalLockEnabled && settings.parentalPinHash && (
-          <button
-            type="button"
-            onClick={() => {
-              onChange({ ...settings, parentalLockEnabled: false });
-              setPinFeedback('Modo Pais desativado.');
-            }}
-            className="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-xs font-semibold text-stone-200 cursor-pointer"
-          >
-            Desativar Modo Pais
-          </button>
+        {!isBoundParentLoggedIn ? (
+          <div className="rounded-2xl bg-amber-400/10 border border-amber-400/30 p-3.5 space-y-2.5">
+            <p className="text-xs text-amber-200 leading-relaxed">
+              {settings.parentAccountEmail
+                ? `Para evitar que crianças alterem o PIN, entre na conta dos pais vinculada (${settings.parentAccountEmail}).`
+                : 'Para impedir que crianças criem o PIN no lugar dos pais, crie ou entre na Conta dos Pais (com verificação de responsável).'}
+            </p>
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-bold cursor-pointer"
+            >
+              {settings.parentAccountEmail
+                ? 'Entrar na Conta dos Pais'
+                : 'Criar / Entrar na Conta dos Pais'}
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="text-[11px] text-emerald-300/90">
+              Responsável conectado: <strong>{authEmail}</strong>
+            </p>
+
+            {settings.parentalLockEnabled && settings.parentalPinHash && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange({ ...settings, parentalLockEnabled: false });
+                  setPinFeedback('Modo Pais desativado.');
+                }}
+                className="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-xs font-semibold text-stone-200 cursor-pointer"
+              >
+                Desativar Modo Pais
+              </button>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={newPin}
+                onChange={(e) => {
+                  setNewPin(e.target.value.replace(/\D/g, ''));
+                  setPinFeedback('');
+                }}
+                placeholder="Novo PIN (4+ dígitos)"
+                className="rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-amber-400"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={confirmPin}
+                onChange={(e) => {
+                  setConfirmPin(e.target.value.replace(/\D/g, ''));
+                  setPinFeedback('');
+                }}
+                placeholder="Confirmar PIN"
+                className="rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleSaveParentalPin()}
+              className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-bold cursor-pointer"
+            >
+              {settings.parentalPinHash
+                ? 'Atualizar e ativar PIN dos pais'
+                : 'Criar e ativar PIN dos pais'}
+            </button>
+          </>
         )}
-
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            value={newPin}
-            onChange={(e) => {
-              setNewPin(e.target.value.replace(/\D/g, ''));
-              setPinFeedback('');
-            }}
-            placeholder="Novo PIN (4+ dígitos)"
-            className="rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-amber-400"
-          />
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            value={confirmPin}
-            onChange={(e) => {
-              setConfirmPin(e.target.value.replace(/\D/g, ''));
-              setPinFeedback('');
-            }}
-            placeholder="Confirmar PIN"
-            className="rounded-xl bg-stone-950 border border-stone-700 px-3 py-2 text-xs text-stone-100 focus:outline-none focus:border-amber-400"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void handleSaveParentalPin()}
-          className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-bold cursor-pointer"
-        >
-          {settings.parentalPinHash ? 'Atualizar e ativar PIN dos pais' : 'Criar e ativar PIN dos pais'}
-        </button>
 
         {pinFeedback && (
           <p className="text-xs text-amber-300 text-center">{pinFeedback}</p>

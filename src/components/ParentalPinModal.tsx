@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Lock, X } from 'lucide-react';
 import {
+  loadAuthLockState,
   loadPinLockState,
   recordPinFailure,
   resetPinFailures,
+  verifyLocalAccountPassword,
   verifyParentalPin,
 } from '../services/storage';
 
@@ -11,6 +13,7 @@ interface ParentalPinModalProps {
   title: string;
   description: string;
   expectedHash: string | null;
+  parentEmail?: string | null;
   onSuccess: () => void;
   onCancel: () => void;
 }
@@ -19,16 +22,25 @@ export function ParentalPinModal({
   title,
   description,
   expectedHash,
+  parentEmail = null,
   onSuccess,
   onCancel,
 }: ParentalPinModalProps) {
+  const [useParentPassword, setUseParentPassword] = useState(false);
   const [pin, setPin] = useState('');
+  const [parentPassword, setParentPassword] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
-  const [lockedUntil, setLockedUntil] = useState<number>(() => loadPinLockState().lockedUntil);
+  const [pinLockedUntil, setPinLockedUntil] = useState<number>(
+    () => loadPinLockState().lockedUntil
+  );
+  const [authLockedUntil, setAuthLockedUntil] = useState<number>(
+    () => loadAuthLockState().lockedUntil
+  );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  const remainingLockSec = Math.max(0, Math.ceil((lockedUntil - nowMs) / 1000));
+  const activeLockedUntil = useParentPassword ? authLockedUntil : pinLockedUntil;
+  const remainingLockSec = Math.max(0, Math.ceil((activeLockedUntil - nowMs) / 1000));
   const isLocked = remainingLockSec > 0;
 
   useEffect(() => {
@@ -41,9 +53,32 @@ export function ParentalPinModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+
+    if (useParentPassword && parentEmail) {
+      if (parentPassword.length < 6) {
+        setError('Digite a senha da conta dos pais.');
+        return;
+      }
+      setChecking(true);
+      const res = await verifyLocalAccountPassword(parentEmail, parentPassword);
+      setChecking(false);
+      if (res.ok) {
+        resetPinFailures();
+        onSuccess();
+      } else {
+        if (res.lockedUntil) {
+          setAuthLockedUntil(res.lockedUntil);
+          setNowMs(Date.now());
+        }
+        setError(res.error ?? 'Senha incorreta.');
+        setParentPassword('');
+      }
+      return;
+    }
+
     const currentLock = loadPinLockState();
     if (currentLock.lockedUntil > Date.now()) {
-      setLockedUntil(currentLock.lockedUntil);
+      setPinLockedUntil(currentLock.lockedUntil);
       setNowMs(Date.now());
       return;
     }
@@ -59,7 +94,7 @@ export function ParentalPinModal({
       onSuccess();
     } else {
       const next = recordPinFailure();
-      setLockedUntil(next.lockedUntil);
+      setPinLockedUntil(next.lockedUntil);
       setNowMs(Date.now());
       setError(
         next.lockedUntil > Date.now()
@@ -80,7 +115,11 @@ export function ParentalPinModal({
             </div>
             <div>
               <h3 className="text-base font-bold text-stone-100">{title}</h3>
-              <p className="text-xs text-stone-400">{description}</p>
+              <p className="text-xs text-stone-400">
+                {useParentPassword && parentEmail
+                  ? `Digite a senha da conta ${parentEmail}`
+                  : description}
+              </p>
             </div>
           </div>
           <button
@@ -94,20 +133,37 @@ export function ParentalPinModal({
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            autoFocus
-            disabled={isLocked}
-            value={pin}
-            onChange={(e) => {
-              setPin(e.target.value.replace(/\D/g, ''));
-              setError('');
-            }}
-            placeholder={isLocked ? `Aguarde ${remainingLockSec}s` : 'Digite o PIN dos pais'}
-            className="w-full rounded-2xl bg-stone-950 border border-stone-700 px-4 py-3 text-center text-xl font-bold tracking-[0.4em] text-stone-100 disabled:opacity-50 focus:outline-none focus:border-amber-400"
-          />
+          {useParentPassword && parentEmail ? (
+            <input
+              type="password"
+              autoFocus
+              disabled={isLocked}
+              value={parentPassword}
+              onChange={(e) => {
+                setParentPassword(e.target.value);
+                setError('');
+              }}
+              placeholder={
+                isLocked ? `Aguarde ${remainingLockSec}s` : 'Senha da conta dos pais'
+              }
+              className="w-full rounded-2xl bg-stone-950 border border-stone-700 px-4 py-3 text-sm text-stone-100 disabled:opacity-50 focus:outline-none focus:border-amber-400"
+            />
+          ) : (
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              autoFocus
+              disabled={isLocked}
+              value={pin}
+              onChange={(e) => {
+                setPin(e.target.value.replace(/\D/g, ''));
+                setError('');
+              }}
+              placeholder={isLocked ? `Aguarde ${remainingLockSec}s` : 'Digite o PIN dos pais'}
+              className="w-full rounded-2xl bg-stone-950 border border-stone-700 px-4 py-3 text-center text-xl font-bold tracking-[0.4em] text-stone-100 disabled:opacity-50 focus:outline-none focus:border-amber-400"
+            />
+          )}
 
           {isLocked ? (
             <p className="text-xs text-amber-400 text-center">
@@ -127,12 +183,33 @@ export function ParentalPinModal({
             </button>
             <button
               type="submit"
-              disabled={checking || isLocked || pin.length < 4}
+              disabled={
+                checking ||
+                isLocked ||
+                (useParentPassword ? parentPassword.length < 6 : pin.length < 4)
+              }
               className="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-xs font-bold text-stone-950 cursor-pointer"
             >
               {checking ? 'Verificando...' : isLocked ? `${remainingLockSec}s` : 'Liberar'}
             </button>
           </div>
+
+          {parentEmail && (
+            <button
+              type="button"
+              onClick={() => {
+                setUseParentPassword((prev) => !prev);
+                setError('');
+                setPin('');
+                setParentPassword('');
+              }}
+              className="w-full text-center text-[11px] font-medium text-stone-400 hover:text-amber-300 pt-1 cursor-pointer"
+            >
+              {useParentPassword
+                ? 'Voltar para o PIN de 4 dígitos'
+                : 'Esqueci o PIN (usar senha da conta dos pais)'}
+            </button>
+          )}
         </form>
       </div>
     </div>

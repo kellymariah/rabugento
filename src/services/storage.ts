@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: RabugentoSettings = {
   blockNotifications: true,
   parentalLockEnabled: false,
   parentalPinHash: null,
+  parentAccountEmail: null,
 };
 
 export function loadSettings(): RabugentoSettings {
@@ -250,6 +251,11 @@ export function hasAnyLocalAccount(): boolean {
   return Object.keys(loadLocalAccounts()).length > 0;
 }
 
+export function getFallbackParentEmail(): string | null {
+  const emails = Object.keys(loadLocalAccounts());
+  return emails.length === 1 ? emails[0] : null;
+}
+
 export function loadAuthSession(): AuthSession | null {
   try {
     const raw = localStorage.getItem(AUTH_SESSION_KEY);
@@ -338,7 +344,6 @@ export async function registerLocalAccount(
     return { ok: false, error: 'A senha precisa ter pelo menos 6 caracteres.' };
   }
   const accounts = loadLocalAccounts();
-  const isFirstAccount = Object.keys(accounts).length === 0;
   if (accounts[email]) {
     return { ok: false, error: 'Já existe uma conta com este e-mail neste aparelho.' };
   }
@@ -355,17 +360,6 @@ export async function registerLocalAccount(
       ok: false,
       error: 'Não foi possível salvar a conta neste aparelho (armazenamento indisponível).',
     };
-  }
-  if (isFirstAccount) {
-    try {
-      const legacyRaw = localStorage.getItem(HISTORY_KEY);
-      if (legacyRaw) {
-        localStorage.setItem(historyKeyFor(email), legacyRaw);
-        localStorage.removeItem(HISTORY_KEY);
-      }
-    } catch {
-      // Ignore storage migration errors
-    }
   }
   resetAuthFailures();
   const session: AuthSession = { email, loggedInAt: Date.now() };
@@ -412,4 +406,38 @@ export async function loginLocalAccount(
   const session: AuthSession = { email, loggedInAt: Date.now() };
   saveAuthSession(session);
   return { ok: true, session };
+}
+
+export async function verifyLocalAccountPassword(
+  rawEmail: string,
+  password: string
+): Promise<{ ok: boolean; error?: string; lockedUntil?: number }> {
+  const lock = loadAuthLockState();
+  if (lock.lockedUntil > Date.now()) {
+    return {
+      ok: false,
+      error: 'Muitas tentativas incorretas. Aguarde para tentar novamente.',
+      lockedUntil: lock.lockedUntil,
+    };
+  }
+  const email = normalizeEmail(rawEmail);
+  const accounts = loadLocalAccounts();
+  const account = accounts[email];
+  if (!account) {
+    return { ok: false, error: 'Conta dos pais não encontrada neste aparelho.' };
+  }
+  const candidate = await hashLocalPassword(password, account.salt);
+  if (candidate !== account.passwordHash) {
+    const next = recordAuthFailure();
+    return {
+      ok: false,
+      error:
+        next.lockedUntil > Date.now()
+          ? 'Muitas tentativas incorretas. Aguarde para tentar novamente.'
+          : 'Senha da conta dos pais incorreta.',
+      lockedUntil: next.lockedUntil,
+    };
+  }
+  resetAuthFailures();
+  return { ok: true };
 }

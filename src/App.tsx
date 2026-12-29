@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, History, LogOut, Settings } from 'lucide-react';
+import { Clock, History, LogIn, LogOut, Settings } from 'lucide-react';
 import type {
   ActiveSession,
   AuthSession,
@@ -15,6 +15,7 @@ import {
 import { startAppGuard, stopAppGuard } from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
+  getFallbackParentEmail,
   loadActiveSession,
   loadAuthSession,
   loadHistory,
@@ -54,6 +55,7 @@ export default function App() {
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
   const [settingsPinPrompt, setSettingsPinPrompt] = useState(false);
   const [logoutPinPrompt, setLogoutPinPrompt] = useState(false);
+  const [showAuthScreen, setShowAuthScreen] = useState(false);
   const [nativeGuardActive, setNativeGuardActive] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -93,6 +95,16 @@ export default function App() {
   }, []);
 
   const handleUpdateSettings = (next: RabugentoSettings) => {
+    const stored = loadSettings();
+    if (
+      stored.parentalLockEnabled &&
+      stored.parentalPinHash &&
+      !(settings.parentalLockEnabled && settings.parentalPinHash)
+    ) {
+      setSettings(stored);
+      setTab('home');
+      return;
+    }
     setSettings(next);
     saveSettings(next);
   };
@@ -124,7 +136,7 @@ export default function App() {
       startedAt: Date.now(),
       isDemoMode,
       immediateBlock,
-      ownerEmail: authSession?.email,
+      ownerEmail: authSession?.email ?? null,
       warn2DelaySec,
       scandalDelaySec,
     };
@@ -201,14 +213,17 @@ export default function App() {
       isDemoMode: activeSession.isDemoMode,
     };
 
-    const targetEmail = activeSession.ownerEmail ?? authSession?.email;
+    const targetEmail =
+      activeSession.ownerEmail !== undefined
+        ? activeSession.ownerEmail
+        : (authSession?.email ?? null);
     const latestHistory = loadHistory(targetEmail);
     const nextHistory = [
       record,
       ...latestHistory.filter((item) => item.id !== record.id),
     ];
     saveHistory(nextHistory, targetEmail);
-    if (targetEmail === authSession?.email) {
+    if ((targetEmail ?? null) === (authSession?.email ?? null)) {
       setHistory(nextHistory);
     }
     saveActiveSession(null);
@@ -245,6 +260,13 @@ export default function App() {
       if (event.key === null || event.key === 'rabugento:authSession:v1') {
         setAuthSession(loadAuthSession());
       }
+      if (event.key === null || event.key === 'rabugento:settings:v1') {
+        const latest = loadSettings();
+        setSettings(latest);
+        if (latest.parentalLockEnabled && latest.parentalPinHash) {
+          setTab((prev) => (prev === 'settings' ? 'home' : prev));
+        }
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -261,8 +283,24 @@ export default function App() {
     setTab('home');
   };
 
-  if (!authSession && !activeSession) {
-    return <AuthScreen onAuthenticated={(session) => setAuthSession(session)} />;
+  const effectiveParentEmail =
+    settings.parentAccountEmail ??
+    (settings.parentalLockEnabled && settings.parentalPinHash
+      ? (authSession?.email ?? getFallbackParentEmail())
+      : null);
+
+  if (showAuthScreen && !activeSession) {
+    return (
+      <AuthScreen
+        lockedParentEmail={settings.parentAccountEmail}
+        requireAdultGateOnSignup={!settings.parentAccountEmail}
+        onCancel={() => setShowAuthScreen(false)}
+        onAuthenticated={(session) => {
+          setAuthSession(session);
+          setShowAuthScreen(false);
+        }}
+      />
+    );
   }
 
   return (
@@ -274,25 +312,34 @@ export default function App() {
             <h1 className="text-2xl font-black tracking-tight text-amber-400">
               Rabugento
             </h1>
-            <p className="text-xs text-stone-400 truncate max-w-[210px]">
+            <p className="text-xs text-stone-400 truncate max-w-[200px]">
               {authSession ? authSession.email : 'Seu fiscal impaciente de tempo de tela'}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
-              v0.2
+              v0.2.1
             </span>
-            {authSession && !activeSession && (
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="Sair da conta"
-                aria-label="Sair da conta"
-                className="p-2 rounded-full bg-stone-900 border border-stone-800 text-stone-400 hover:text-amber-300 hover:border-stone-700 transition cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            )}
+            {!activeSession &&
+              (authSession ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Sair da conta"
+                  aria-label="Sair da conta"
+                  className="p-2 rounded-full bg-stone-900 border border-stone-800 text-stone-400 hover:text-amber-300 hover:border-stone-700 transition cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowAuthScreen(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 border border-stone-700 text-[11px] font-semibold text-amber-300 hover:border-amber-400/60 transition cursor-pointer"
+                >
+                  <LogIn className="w-3 h-3" /> Entrar
+                </button>
+              ))}
           </div>
         </header>
 
@@ -302,6 +349,7 @@ export default function App() {
             <ActiveSessionScreen
               session={activeSession}
               settings={settings}
+              parentEmail={effectiveParentEmail}
               nativeGuardActive={nativeGuardActive}
               onFinishSession={handleFinishSession}
             />
@@ -320,7 +368,12 @@ export default function App() {
               onClearHistory={handleClearHistory}
             />
           ) : (
-            <SettingsTab settings={settings} onChange={handleUpdateSettings} />
+            <SettingsTab
+              settings={settings}
+              authEmail={authSession?.email ?? null}
+              onOpenAuth={() => setShowAuthScreen(true)}
+              onChange={handleUpdateSettings}
+            />
           )}
         </main>
       </div>
@@ -382,6 +435,7 @@ export default function App() {
           title="Modo Pais"
           description="Digite o PIN para abrir os Ajustes."
           expectedHash={settings.parentalPinHash}
+          parentEmail={effectiveParentEmail}
           onSuccess={() => {
             setSettingsPinPrompt(false);
             setTab('settings');
@@ -396,6 +450,7 @@ export default function App() {
           title="Sair da conta"
           description="Digite o PIN dos pais para sair da conta."
           expectedHash={settings.parentalPinHash}
+          parentEmail={effectiveParentEmail}
           onSuccess={() => {
             setLogoutPinPrompt(false);
             logoutLocalAccount();
