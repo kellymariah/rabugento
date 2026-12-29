@@ -95,6 +95,16 @@ export default function App() {
   }, []);
 
   const handleUpdateSettings = (next: RabugentoSettings) => {
+    const stored = loadSettings();
+    if (
+      stored.parentalLockEnabled &&
+      stored.parentalPinHash &&
+      !(settings.parentalLockEnabled && settings.parentalPinHash)
+    ) {
+      setSettings(stored);
+      setTab('home');
+      return;
+    }
     setSettings(next);
     saveSettings(next);
   };
@@ -249,6 +259,13 @@ export default function App() {
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === 'rabugento:authSession:v1') {
         setAuthSession(loadAuthSession());
+      }
+      if (event.key === null || event.key === 'rabugento:settings:v1') {
+        const latest = loadSettings();
+        setSettings(latest);
+        if (latest.parentalLockEnabled && latest.parentalPinHash) {
+          setTab((prev) => (prev === 'settings' ? 'home' : prev));
+        }
       }
     };
     window.addEventListener('storage', onStorage);
