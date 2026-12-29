@@ -224,13 +224,13 @@ export async function startAppGuard(params: {
   stopAtMillis?: number;
   keepAliveOnSwipe?: boolean;
   sessionLabel: string;
-}): Promise<void> {
-  if (!isAndroidNative()) return;
+}): Promise<boolean> {
+  if (!isAndroidNative()) return false;
   const packages = resolveGuardedPackages(params.selectedAppIds);
   const domains = resolveGuardedDomains(params.selectedAppIds);
-  if (packages.length === 0 && domains.length === 0) return;
+  if (packages.length === 0 && domains.length === 0) return false;
   try {
-    await AppBlocker.startGuard({
+    const res = await AppBlocker.startGuard({
       packages,
       domains,
       blockBrowsers: params.blockBrowsers,
@@ -240,8 +240,9 @@ export async function startAppGuard(params: {
       keepAliveOnSwipe: Boolean(params.keepAliveOnSwipe),
       sessionLabel: params.sessionLabel,
     });
+    return Boolean(res?.started);
   } catch {
-    // Ignore if permissions are missing
+    return false;
   }
 }
 

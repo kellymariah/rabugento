@@ -44,6 +44,7 @@ export default function App() {
   });
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
   const [settingsPinPrompt, setSettingsPinPrompt] = useState(false);
+  const [nativeGuardActive, setNativeGuardActive] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!activeSession) {
@@ -108,6 +109,7 @@ export default function App() {
         : settings.ejectStage === 'warn1'
           ? requestedSeconds
           : requestedSeconds + warn2DelaySec + scandalDelaySec;
+      setNativeGuardActive(null);
       void startAppGuard({
         selectedAppIds: settings.guardedApps,
         blockBrowsers: settings.blockBrowsers,
@@ -120,7 +122,11 @@ export default function App() {
           settings.parentalLockEnabled && settings.parentalPinHash
         ),
         sessionLabel: immediateBlock ? `Bloqueio imediato — ${reasonLabel}` : reasonLabel,
+      }).then((started) => {
+        setNativeGuardActive(started);
       });
+    } else {
+      setNativeGuardActive(false);
     }
   };
 
@@ -160,6 +166,7 @@ export default function App() {
     saveHistory(nextHistory);
     saveActiveSession(null);
     setActiveSession(null);
+    setNativeGuardActive(null);
     setLastOutcome(record);
   };
 
@@ -206,6 +213,7 @@ export default function App() {
             <ActiveSessionScreen
               session={activeSession}
               settings={settings}
+              nativeGuardActive={nativeGuardActive}
               onFinishSession={handleFinishSession}
             />
           ) : tab === 'home' ? (

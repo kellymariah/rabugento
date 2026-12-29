@@ -18,7 +18,7 @@ import {
   stopVibration,
   triggerVibration,
 } from '../services/nativeBridge';
-import { startAppGuard } from '../services/appBlocker';
+import { isAndroidNative, startAppGuard } from '../services/appBlocker';
 import { soundEngine } from '../services/soundEngine';
 import { ParentalPinModal } from './ParentalPinModal';
 import { RabugentoMascot } from './RabugentoMascot';
@@ -26,6 +26,7 @@ import { RabugentoMascot } from './RabugentoMascot';
 interface ActiveSessionScreenProps {
   session: ActiveSession;
   settings: RabugentoSettings;
+  nativeGuardActive?: boolean | null;
   onFinishSession: (result: {
     actualSeconds: number;
     warningsTriggered: 0 | 1 | 2 | 3;
@@ -46,6 +47,7 @@ function formatClock(totalSeconds: number): string {
 export function ActiveSessionScreen({
   session,
   settings,
+  nativeGuardActive = null,
   onFinishSession,
 }: ActiveSessionScreenProps) {
   const [timeOffsetSec, setTimeOffsetSec] = useState(0);
@@ -390,6 +392,14 @@ export function ActiveSessionScreen({
         >
           “{message}”
         </div>
+
+        {isImmediateBlock && nativeGuardActive === false && (
+          <div className="mt-2.5 w-full rounded-2xl bg-amber-950/60 border border-amber-500/50 px-3.5 py-2.5 text-center text-xs text-amber-200 leading-snug">
+            {isAndroidNative()
+              ? 'Bloqueio nativo inativo: conceda as permissões (Acesso de Uso, Sobreposição, VPN Local ou Notificações) em Ajustes.'
+              : 'No navegador funciona apenas como cronômetro. O bloqueio real de apps, sites e notificações funciona no app Android.'}
+          </div>
+        )}
       </div>
 
       {/* 3-stage escalation tracker */}
