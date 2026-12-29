@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.ParcelFileDescriptor;
+import android.system.OsConstants;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -95,9 +96,11 @@ public class RabugentoVpnService extends VpnService {
     private void startVpn() {
         Builder builder = new Builder()
             .setSession("Rabugento — Bloqueio de Sites")
+            .setBlocking(true)
             .addAddress(VPN_ADDRESS, 32)
             .addDnsServer(VIRTUAL_DNS)
-            .addRoute(VIRTUAL_DNS, 32);
+            .addRoute(VIRTUAL_DNS, 32)
+            .allowFamily(OsConstants.AF_INET6);
 
         try {
             builder.addDisallowedApplication(getPackageName());
@@ -147,7 +150,15 @@ public class RabugentoVpnService extends VpnService {
         while (running) {
             try {
                 int len = in.read(buffer);
-                if (len <= 0) {
+                if (len < 0) {
+                    break;
+                }
+                if (len == 0) {
+                    try {
+                        Thread.sleep(50);
+                    } catch (InterruptedException ignored) {
+                        break;
+                    }
                     continue;
                 }
                 byte[] packet = new byte[len];
