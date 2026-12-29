@@ -339,7 +339,6 @@ export async function registerLocalAccount(
     return { ok: false, error: 'A senha precisa ter pelo menos 6 caracteres.' };
   }
   const accounts = loadLocalAccounts();
-  const isFirstAccount = Object.keys(accounts).length === 0;
   if (accounts[email]) {
     return { ok: false, error: 'Já existe uma conta com este e-mail neste aparelho.' };
   }
@@ -356,17 +355,6 @@ export async function registerLocalAccount(
       ok: false,
       error: 'Não foi possível salvar a conta neste aparelho (armazenamento indisponível).',
     };
-  }
-  if (isFirstAccount) {
-    try {
-      const legacyRaw = localStorage.getItem(HISTORY_KEY);
-      if (legacyRaw) {
-        localStorage.setItem(historyKeyFor(email), legacyRaw);
-        localStorage.removeItem(HISTORY_KEY);
-      }
-    } catch {
-      // Ignore storage migration errors
-    }
   }
   resetAuthFailures();
   const session: AuthSession = { email, loggedInAt: Date.now() };
