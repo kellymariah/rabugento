@@ -49,6 +49,35 @@ export default function App() {
   useEffect(() => {
     if (!activeSession) {
       void stopAppGuard();
+      return;
+    }
+    if (settings.guardedApps.length > 0) {
+      const ejectOffsetSec = activeSession.immediateBlock
+        ? 0
+        : settings.ejectStage === 'warn1'
+          ? activeSession.requestedSeconds
+          : activeSession.requestedSeconds +
+            activeSession.warn2DelaySec +
+            activeSession.scandalDelaySec;
+      void startAppGuard({
+        selectedAppIds: settings.guardedApps,
+        blockBrowsers: settings.blockBrowsers,
+        blockNotifications: settings.blockNotifications,
+        blockAtMillis: activeSession.startedAt + ejectOffsetSec * 1000,
+        stopAtMillis: activeSession.immediateBlock
+          ? activeSession.startedAt + activeSession.requestedSeconds * 1000
+          : 0,
+        keepAliveOnSwipe: Boolean(
+          settings.parentalLockEnabled && settings.parentalPinHash
+        ),
+        sessionLabel: activeSession.immediateBlock
+          ? `Bloqueio imediato — ${activeSession.reasonLabel}`
+          : activeSession.reasonLabel,
+      }).then((started) => {
+        setNativeGuardActive(started);
+      });
+    } else {
+      setNativeGuardActive(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
