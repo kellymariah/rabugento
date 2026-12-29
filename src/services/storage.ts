@@ -3,6 +3,12 @@ import type { ActiveSession, RabugentoSettings, SessionRecord } from '../types/r
 const SETTINGS_KEY = 'rabugento:settings:v1';
 const HISTORY_KEY = 'rabugento:history:v1';
 const ACTIVE_SESSION_KEY = 'rabugento:activeSession:v1';
+const PIN_LOCK_KEY = 'rabugento:pinLock:v1';
+
+export interface PinLockState {
+  failedAttempts: number;
+  lockedUntil: number;
+}
 
 export const DEFAULT_SETTINGS: RabugentoSettings = {
   warn2DelaySec: 60,
@@ -111,4 +117,49 @@ export async function verifyParentalPin(
   if (!expectedHash) return false;
   const candidate = await hashParentalPin(pin);
   return candidate === expectedHash;
+}
+
+export function loadPinLockState(): PinLockState {
+  try {
+    const raw = localStorage.getItem(PIN_LOCK_KEY);
+    if (!raw) return { failedAttempts: 0, lockedUntil: 0 };
+    const parsed = JSON.parse(raw) as Partial<PinLockState>;
+    return {
+      failedAttempts: typeof parsed.failedAttempts === 'number' ? parsed.failedAttempts : 0,
+      lockedUntil: typeof parsed.lockedUntil === 'number' ? parsed.lockedUntil : 0,
+    };
+  } catch {
+    return { failedAttempts: 0, lockedUntil: 0 };
+  }
+}
+
+export function recordPinFailure(): PinLockState {
+  const prev = loadPinLockState();
+  const failedAttempts = prev.failedAttempts + 1;
+  let cooldownMs = 0;
+  if (failedAttempts >= 10) {
+    cooldownMs = 5 * 60 * 1000;
+  } else if (failedAttempts >= 7) {
+    cooldownMs = 60 * 1000;
+  } else if (failedAttempts >= 5) {
+    cooldownMs = 30 * 1000;
+  }
+  const next: PinLockState = {
+    failedAttempts,
+    lockedUntil: cooldownMs > 0 ? Date.now() + cooldownMs : 0,
+  };
+  try {
+    localStorage.setItem(PIN_LOCK_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota issues
+  }
+  return next;
+}
+
+export function resetPinFailures(): void {
+  try {
+    localStorage.removeItem(PIN_LOCK_KEY);
+  } catch {
+    // Ignore storage issues
+  }
 }

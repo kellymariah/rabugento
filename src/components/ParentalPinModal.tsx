@@ -1,6 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Lock, X } from 'lucide-react';
-import { verifyParentalPin } from '../services/storage';
+import {
+  loadPinLockState,
+  recordPinFailure,
+  resetPinFailures,
+  verifyParentalPin,
+} from '../services/storage';
 
 interface ParentalPinModalProps {
   title: string;
@@ -20,9 +25,28 @@ export function ParentalPinModal({
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [lockedUntil, setLockedUntil] = useState<number>(() => loadPinLockState().lockedUntil);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const remainingLockSec = Math.max(0, Math.ceil((lockedUntil - nowMs) / 1000));
+  const isLocked = remainingLockSec > 0;
+
+  useEffect(() => {
+    if (!isLocked) return;
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [isLocked]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const currentLock = loadPinLockState();
+    if (currentLock.lockedUntil > Date.now()) {
+      setLockedUntil(currentLock.lockedUntil);
+      setNowMs(Date.now());
+      return;
+    }
     if (pin.trim().length < 4) {
       setError('Digite o PIN de 4 dígitos.');
       return;
@@ -31,9 +55,17 @@ export function ParentalPinModal({
     const ok = await verifyParentalPin(pin, expectedHash);
     setChecking(false);
     if (ok) {
+      resetPinFailures();
       onSuccess();
     } else {
-      setError('PIN incorreto. Tente novamente.');
+      const next = recordPinFailure();
+      setLockedUntil(next.lockedUntil);
+      setNowMs(Date.now());
+      setError(
+        next.lockedUntil > Date.now()
+          ? 'Muitas tentativas incorretas. Aguarde para tentar novamente.'
+          : 'PIN incorreto. Tente novamente.'
+      );
       setPin('');
     }
   };
@@ -67,16 +99,23 @@ export function ParentalPinModal({
             inputMode="numeric"
             maxLength={6}
             autoFocus
+            disabled={isLocked}
             value={pin}
             onChange={(e) => {
               setPin(e.target.value.replace(/\D/g, ''));
               setError('');
             }}
-            placeholder="Digite o PIN dos pais"
-            className="w-full rounded-2xl bg-stone-950 border border-stone-700 px-4 py-3 text-center text-xl font-bold tracking-[0.4em] text-stone-100 focus:outline-none focus:border-amber-400"
+            placeholder={isLocked ? `Aguarde ${remainingLockSec}s` : 'Digite o PIN dos pais'}
+            className="w-full rounded-2xl bg-stone-950 border border-stone-700 px-4 py-3 text-center text-xl font-bold tracking-[0.4em] text-stone-100 disabled:opacity-50 focus:outline-none focus:border-amber-400"
           />
 
-          {error && <p className="text-xs text-red-400 text-center">{error}</p>}
+          {isLocked ? (
+            <p className="text-xs text-amber-400 text-center">
+              Tentativas bloqueadas por {remainingLockSec}s.
+            </p>
+          ) : (
+            error && <p className="text-xs text-red-400 text-center">{error}</p>
+          )}
 
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
@@ -88,10 +127,10 @@ export function ParentalPinModal({
             </button>
             <button
               type="submit"
-              disabled={checking || pin.length < 4}
+              disabled={checking || isLocked || pin.length < 4}
               className="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-xs font-bold text-stone-950 cursor-pointer"
             >
-              {checking ? 'Verificando...' : 'Liberar'}
+              {checking ? 'Verificando...' : isLocked ? `${remainingLockSec}s` : 'Liberar'}
             </button>
           </div>
         </form>
