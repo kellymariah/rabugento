@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: RabugentoSettings = {
   blockNotifications: true,
   parentalLockEnabled: false,
   parentalPinHash: null,
+  parentAccountEmail: null,
 };
 
 export function loadSettings(): RabugentoSettings {
@@ -412,4 +413,38 @@ export async function loginLocalAccount(
   const session: AuthSession = { email, loggedInAt: Date.now() };
   saveAuthSession(session);
   return { ok: true, session };
+}
+
+export async function verifyLocalAccountPassword(
+  rawEmail: string,
+  password: string
+): Promise<{ ok: boolean; error?: string; lockedUntil?: number }> {
+  const lock = loadAuthLockState();
+  if (lock.lockedUntil > Date.now()) {
+    return {
+      ok: false,
+      error: 'Muitas tentativas incorretas. Aguarde para tentar novamente.',
+      lockedUntil: lock.lockedUntil,
+    };
+  }
+  const email = normalizeEmail(rawEmail);
+  const accounts = loadLocalAccounts();
+  const account = accounts[email];
+  if (!account) {
+    return { ok: false, error: 'Conta dos pais não encontrada neste aparelho.' };
+  }
+  const candidate = await hashLocalPassword(password, account.salt);
+  if (candidate !== account.passwordHash) {
+    const next = recordAuthFailure();
+    return {
+      ok: false,
+      error:
+        next.lockedUntil > Date.now()
+          ? 'Muitas tentativas incorretas. Aguarde para tentar novamente.'
+          : 'Senha da conta dos pais incorreta.',
+      lockedUntil: next.lockedUntil,
+    };
+  }
+  resetAuthFailures();
+  return { ok: true };
 }

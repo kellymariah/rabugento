@@ -43,6 +43,8 @@ export interface RabugentoSettings {
   parentalLockEnabled: boolean;
   /** SHA-256 hash of the 4-digit parental PIN */
   parentalPinHash: string | null;
+  /** Parent account email bound to Parental Mode (prevents kids from hijacking the PIN) */
+  parentAccountEmail: string | null;
 }
 
 export interface ActiveSession {

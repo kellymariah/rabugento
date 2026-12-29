@@ -520,6 +520,7 @@ export function ActiveSessionScreen({
           title="Desbloquear sessão"
           description="Digite o PIN dos pais para encerrar antes da hora."
           expectedHash={settings.parentalPinHash}
+          parentEmail={settings.parentAccountEmail}
           onSuccess={() => {
             setShowExitPinModal(false);
             handleEndNow();

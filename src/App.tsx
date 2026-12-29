@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, History, LogOut, Settings } from 'lucide-react';
+import { Clock, History, LogIn, LogOut, Settings } from 'lucide-react';
 import type {
   ActiveSession,
   AuthSession,
@@ -54,6 +54,7 @@ export default function App() {
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
   const [settingsPinPrompt, setSettingsPinPrompt] = useState(false);
   const [logoutPinPrompt, setLogoutPinPrompt] = useState(false);
+  const [showAuthScreen, setShowAuthScreen] = useState(false);
   const [nativeGuardActive, setNativeGuardActive] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -261,8 +262,18 @@ export default function App() {
     setTab('home');
   };
 
-  if (!authSession && !activeSession) {
-    return <AuthScreen onAuthenticated={(session) => setAuthSession(session)} />;
+  if (showAuthScreen && !activeSession) {
+    return (
+      <AuthScreen
+        lockedParentEmail={settings.parentAccountEmail}
+        requireAdultGateOnSignup={!settings.parentAccountEmail}
+        onCancel={() => setShowAuthScreen(false)}
+        onAuthenticated={(session) => {
+          setAuthSession(session);
+          setShowAuthScreen(false);
+        }}
+      />
+    );
   }
 
   return (
@@ -274,25 +285,34 @@ export default function App() {
             <h1 className="text-2xl font-black tracking-tight text-amber-400">
               Rabugento
             </h1>
-            <p className="text-xs text-stone-400 truncate max-w-[210px]">
+            <p className="text-xs text-stone-400 truncate max-w-[200px]">
               {authSession ? authSession.email : 'Seu fiscal impaciente de tempo de tela'}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
-              v0.2
+              v0.2.1
             </span>
-            {authSession && !activeSession && (
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="Sair da conta"
-                aria-label="Sair da conta"
-                className="p-2 rounded-full bg-stone-900 border border-stone-800 text-stone-400 hover:text-amber-300 hover:border-stone-700 transition cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            )}
+            {!activeSession &&
+              (authSession ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Sair da conta"
+                  aria-label="Sair da conta"
+                  className="p-2 rounded-full bg-stone-900 border border-stone-800 text-stone-400 hover:text-amber-300 hover:border-stone-700 transition cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowAuthScreen(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 border border-stone-700 text-[11px] font-semibold text-amber-300 hover:border-amber-400/60 transition cursor-pointer"
+                >
+                  <LogIn className="w-3 h-3" /> Entrar
+                </button>
+              ))}
           </div>
         </header>
 
@@ -320,7 +340,12 @@ export default function App() {
               onClearHistory={handleClearHistory}
             />
           ) : (
-            <SettingsTab settings={settings} onChange={handleUpdateSettings} />
+            <SettingsTab
+              settings={settings}
+              authEmail={authSession?.email ?? null}
+              onOpenAuth={() => setShowAuthScreen(true)}
+              onChange={handleUpdateSettings}
+            />
           )}
         </main>
       </div>
@@ -382,6 +407,7 @@ export default function App() {
           title="Modo Pais"
           description="Digite o PIN para abrir os Ajustes."
           expectedHash={settings.parentalPinHash}
+          parentEmail={settings.parentAccountEmail}
           onSuccess={() => {
             setSettingsPinPrompt(false);
             setTab('settings');
@@ -396,6 +422,7 @@ export default function App() {
           title="Sair da conta"
           description="Digite o PIN dos pais para sair da conta."
           expectedHash={settings.parentalPinHash}
+          parentEmail={settings.parentAccountEmail}
           onSuccess={() => {
             setLogoutPinPrompt(false);
             logoutLocalAccount();
