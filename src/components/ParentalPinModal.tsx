@@ -31,12 +31,16 @@ export function ParentalPinModal({
   const [parentPassword, setParentPassword] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
-  const [lockedUntil, setLockedUntil] = useState<number>(() =>
-    Math.max(loadPinLockState().lockedUntil, loadAuthLockState().lockedUntil)
+  const [pinLockedUntil, setPinLockedUntil] = useState<number>(
+    () => loadPinLockState().lockedUntil
+  );
+  const [authLockedUntil, setAuthLockedUntil] = useState<number>(
+    () => loadAuthLockState().lockedUntil
   );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  const remainingLockSec = Math.max(0, Math.ceil((lockedUntil - nowMs) / 1000));
+  const activeLockedUntil = useParentPassword ? authLockedUntil : pinLockedUntil;
+  const remainingLockSec = Math.max(0, Math.ceil((activeLockedUntil - nowMs) / 1000));
   const isLocked = remainingLockSec > 0;
 
   useEffect(() => {
@@ -63,7 +67,7 @@ export function ParentalPinModal({
         onSuccess();
       } else {
         if (res.lockedUntil) {
-          setLockedUntil(res.lockedUntil);
+          setAuthLockedUntil(res.lockedUntil);
           setNowMs(Date.now());
         }
         setError(res.error ?? 'Senha incorreta.');
@@ -74,7 +78,7 @@ export function ParentalPinModal({
 
     const currentLock = loadPinLockState();
     if (currentLock.lockedUntil > Date.now()) {
-      setLockedUntil(currentLock.lockedUntil);
+      setPinLockedUntil(currentLock.lockedUntil);
       setNowMs(Date.now());
       return;
     }
@@ -90,7 +94,7 @@ export function ParentalPinModal({
       onSuccess();
     } else {
       const next = recordPinFailure();
-      setLockedUntil(next.lockedUntil);
+      setPinLockedUntil(next.lockedUntil);
       setNowMs(Date.now());
       setError(
         next.lockedUntil > Date.now()
