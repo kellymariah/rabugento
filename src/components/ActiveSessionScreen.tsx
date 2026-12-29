@@ -26,6 +26,7 @@ import { RabugentoMascot } from './RabugentoMascot';
 interface ActiveSessionScreenProps {
   session: ActiveSession;
   settings: RabugentoSettings;
+  parentEmail?: string | null;
   nativeGuardActive?: boolean | null;
   onFinishSession: (result: {
     actualSeconds: number;
@@ -47,6 +48,7 @@ function formatClock(totalSeconds: number): string {
 export function ActiveSessionScreen({
   session,
   settings,
+  parentEmail = null,
   nativeGuardActive = null,
   onFinishSession,
 }: ActiveSessionScreenProps) {
@@ -520,7 +522,7 @@ export function ActiveSessionScreen({
           title="Desbloquear sessão"
           description="Digite o PIN dos pais para encerrar antes da hora."
           expectedHash={settings.parentalPinHash}
-          parentEmail={settings.parentAccountEmail}
+          parentEmail={parentEmail ?? settings.parentAccountEmail}
           onSuccess={() => {
             setShowExitPinModal(false);
             handleEndNow();

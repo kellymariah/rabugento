@@ -251,6 +251,11 @@ export function hasAnyLocalAccount(): boolean {
   return Object.keys(loadLocalAccounts()).length > 0;
 }
 
+export function getFallbackParentEmail(): string | null {
+  const emails = Object.keys(loadLocalAccounts());
+  return emails.length === 1 ? emails[0] : null;
+}
+
 export function loadAuthSession(): AuthSession | null {
   try {
     const raw = localStorage.getItem(AUTH_SESSION_KEY);

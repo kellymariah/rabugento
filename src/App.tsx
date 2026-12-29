@@ -15,6 +15,7 @@ import {
 import { startAppGuard, stopAppGuard } from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
+  getFallbackParentEmail,
   loadActiveSession,
   loadAuthSession,
   loadHistory,
@@ -262,6 +263,12 @@ export default function App() {
     setTab('home');
   };
 
+  const effectiveParentEmail =
+    settings.parentAccountEmail ??
+    (settings.parentalLockEnabled && settings.parentalPinHash
+      ? (authSession?.email ?? getFallbackParentEmail())
+      : null);
+
   if (showAuthScreen && !activeSession) {
     return (
       <AuthScreen
@@ -322,6 +329,7 @@ export default function App() {
             <ActiveSessionScreen
               session={activeSession}
               settings={settings}
+              parentEmail={effectiveParentEmail}
               nativeGuardActive={nativeGuardActive}
               onFinishSession={handleFinishSession}
             />
@@ -407,7 +415,7 @@ export default function App() {
           title="Modo Pais"
           description="Digite o PIN para abrir os Ajustes."
           expectedHash={settings.parentalPinHash}
-          parentEmail={settings.parentAccountEmail}
+          parentEmail={effectiveParentEmail}
           onSuccess={() => {
             setSettingsPinPrompt(false);
             setTab('settings');
@@ -422,7 +430,7 @@ export default function App() {
           title="Sair da conta"
           description="Digite o PIN dos pais para sair da conta."
           expectedHash={settings.parentalPinHash}
-          parentEmail={settings.parentAccountEmail}
+          parentEmail={effectiveParentEmail}
           onSuccess={() => {
             setLogoutPinPrompt(false);
             logoutLocalAccount();
