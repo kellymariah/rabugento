@@ -1,9 +1,18 @@
-import type { ActiveSession, RabugentoSettings, SessionRecord } from '../types/rabugento';
+import type {
+  ActiveSession,
+  AuthSession,
+  LocalAccount,
+  RabugentoSettings,
+  SessionRecord,
+} from '../types/rabugento';
 
 const SETTINGS_KEY = 'rabugento:settings:v1';
 const HISTORY_KEY = 'rabugento:history:v1';
 const ACTIVE_SESSION_KEY = 'rabugento:activeSession:v1';
 const PIN_LOCK_KEY = 'rabugento:pinLock:v1';
+const ACCOUNTS_KEY = 'rabugento:accounts:v1';
+const AUTH_SESSION_KEY = 'rabugento:authSession:v1';
+const AUTH_LOCK_KEY = 'rabugento:authLock:v1';
 
 export interface PinLockState {
   failedAttempts: number;
@@ -162,4 +171,222 @@ export function resetPinFailures(): void {
   } catch {
     // Ignore storage issues
   }
+}
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function generateSalt(): string {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+}
+
+async function hashLocalPassword(password: string, salt: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoder = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(password),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+    const derived = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: encoder.encode(`rabugento-auth-v1:${salt}`),
+        iterations: 100_000,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      256
+    );
+    return Array.from(new Uint8Array(derived))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  const salted = `rabugento-auth-v1:${salt}:${password}`;
+  let hash = 2166136261;
+  for (let i = 0; i < salted.length; i++) {
+    hash ^= salted.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `fnv1a:${(hash >>> 0).toString(16)}`;
+}
+
+function loadLocalAccounts(): Record<string, LocalAccount> {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, LocalAccount>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalAccounts(accounts: Record<string, LocalAccount>): void {
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export function hasAnyLocalAccount(): boolean {
+  return Object.keys(loadLocalAccounts()).length > 0;
+}
+
+export function loadAuthSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AuthSession>;
+    if (!parsed || typeof parsed.email !== 'string' || !parsed.email) return null;
+    return {
+      email: parsed.email,
+      loggedInAt: typeof parsed.loggedInAt === 'number' ? parsed.loggedInAt : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveAuthSession(session: AuthSession | null): void {
+  try {
+    if (!session) {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+    } else {
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export function logoutLocalAccount(): void {
+  saveAuthSession(null);
+}
+
+export function loadAuthLockState(): PinLockState {
+  try {
+    const raw = localStorage.getItem(AUTH_LOCK_KEY);
+    if (!raw) return { failedAttempts: 0, lockedUntil: 0 };
+    const parsed = JSON.parse(raw) as Partial<PinLockState>;
+    return {
+      failedAttempts: typeof parsed.failedAttempts === 'number' ? parsed.failedAttempts : 0,
+      lockedUntil: typeof parsed.lockedUntil === 'number' ? parsed.lockedUntil : 0,
+    };
+  } catch {
+    return { failedAttempts: 0, lockedUntil: 0 };
+  }
+}
+
+export function recordAuthFailure(): PinLockState {
+  const prev = loadAuthLockState();
+  const failedAttempts = prev.failedAttempts + 1;
+  let cooldownMs = 0;
+  if (failedAttempts >= 10) {
+    cooldownMs = 5 * 60 * 1000;
+  } else if (failedAttempts >= 7) {
+    cooldownMs = 60 * 1000;
+  } else if (failedAttempts >= 5) {
+    cooldownMs = 30 * 1000;
+  }
+  const next: PinLockState = {
+    failedAttempts,
+    lockedUntil: cooldownMs > 0 ? Date.now() + cooldownMs : 0,
+  };
+  try {
+    localStorage.setItem(AUTH_LOCK_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage issues
+  }
+  return next;
+}
+
+export function resetAuthFailures(): void {
+  try {
+    localStorage.removeItem(AUTH_LOCK_KEY);
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+export async function registerLocalAccount(
+  rawEmail: string,
+  password: string
+): Promise<{ ok: true; session: AuthSession } | { ok: false; error: string }> {
+  const email = normalizeEmail(rawEmail);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, error: 'Digite um e-mail válido.' };
+  }
+  if (password.length < 6) {
+    return { ok: false, error: 'A senha precisa ter pelo menos 6 caracteres.' };
+  }
+  const accounts = loadLocalAccounts();
+  if (accounts[email]) {
+    return { ok: false, error: 'Já existe uma conta com este e-mail neste aparelho.' };
+  }
+  const salt = generateSalt();
+  const passwordHash = await hashLocalPassword(password, salt);
+  accounts[email] = {
+    email,
+    passwordHash,
+    salt,
+    createdAt: Date.now(),
+  };
+  saveLocalAccounts(accounts);
+  resetAuthFailures();
+  const session: AuthSession = { email, loggedInAt: Date.now() };
+  saveAuthSession(session);
+  return { ok: true, session };
+}
+
+export async function loginLocalAccount(
+  rawEmail: string,
+  password: string
+): Promise<{ ok: true; session: AuthSession } | { ok: false; error: string; lockedUntil?: number }> {
+  const lock = loadAuthLockState();
+  if (lock.lockedUntil > Date.now()) {
+    return {
+      ok: false,
+      error: 'Muitas tentativas incorretas. Aguarde para tentar novamente.',
+      lockedUntil: lock.lockedUntil,
+    };
+  }
+  const email = normalizeEmail(rawEmail);
+  const accounts = loadLocalAccounts();
+  const account = accounts[email];
+  if (!account) {
+    const next = recordAuthFailure();
+    return {
+      ok: false,
+      error: 'E-mail ou senha incorretos.',
+      lockedUntil: next.lockedUntil,
+    };
+  }
+  const candidate = await hashLocalPassword(password, account.salt);
+  if (candidate !== account.passwordHash) {
+    const next = recordAuthFailure();
+    return {
+      ok: false,
+      error:
+        next.lockedUntil > Date.now()
+          ? 'Muitas tentativas incorretas. Aguarde para tentar novamente.'
+          : 'E-mail ou senha incorretos.',
+      lockedUntil: next.lockedUntil,
+    };
+  }
+  resetAuthFailures();
+  const session: AuthSession = { email, loggedInAt: Date.now() };
+  saveAuthSession(session);
+  return { ok: true, session };
 }

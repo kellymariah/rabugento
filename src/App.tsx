@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, History, Settings } from 'lucide-react';
+import { Clock, History, LogOut, Settings } from 'lucide-react';
 import type {
   ActiveSession,
+  AuthSession,
   RabugentoSettings,
   ReasonId,
   SessionOutcome,
@@ -15,13 +16,16 @@ import { startAppGuard, stopAppGuard } from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
   loadActiveSession,
+  loadAuthSession,
   loadHistory,
   loadSettings,
+  logoutLocalAccount,
   saveActiveSession,
   saveHistory,
   saveSettings,
 } from './services/storage';
 import { ActiveSessionScreen } from './components/ActiveSessionScreen';
+import { AuthScreen } from './components/AuthScreen';
 import { HistoryTab } from './components/HistoryTab';
 import { OutcomeModal } from './components/OutcomeModal';
 import { ParentalPinModal } from './components/ParentalPinModal';
@@ -32,6 +36,9 @@ type Tab = 'home' | 'history' | 'settings';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
+    loadAuthSession()
+  );
   const [settings, setSettings] = useState<RabugentoSettings>(() => loadSettings());
   const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => {
@@ -44,6 +51,7 @@ export default function App() {
   });
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
   const [settingsPinPrompt, setSettingsPinPrompt] = useState(false);
+  const [logoutPinPrompt, setLogoutPinPrompt] = useState(false);
   const [nativeGuardActive, setNativeGuardActive] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -218,6 +226,21 @@ export default function App() {
     return { streak: currentStreak, todayScandals: scandalsToday };
   }, [history]);
 
+  const handleLogout = () => {
+    if (activeSession) return;
+    if (settings.parentalLockEnabled && settings.parentalPinHash) {
+      setLogoutPinPrompt(true);
+      return;
+    }
+    logoutLocalAccount();
+    setAuthSession(null);
+    setTab('home');
+  };
+
+  if (!authSession && !activeSession) {
+    return <AuthScreen onAuthenticated={(session) => setAuthSession(session)} />;
+  }
+
   return (
     <div className="min-h-dvh bg-[#110f14] text-stone-100 flex flex-col items-center">
       <div className="w-full max-w-md flex flex-col min-h-dvh px-4 pt-5 pb-24">
@@ -227,13 +250,26 @@ export default function App() {
             <h1 className="text-2xl font-black tracking-tight text-amber-400">
               Rabugento
             </h1>
-            <p className="text-xs text-stone-400">
-              Seu fiscal impaciente de tempo de tela
+            <p className="text-xs text-stone-400 truncate max-w-[210px]">
+              {authSession ? authSession.email : 'Seu fiscal impaciente de tempo de tela'}
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
-            v0.1
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
+              v0.2
+            </span>
+            {authSession && !activeSession && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sair da conta"
+                aria-label="Sair da conta"
+                className="p-2 rounded-full bg-stone-900 border border-stone-800 text-stone-400 hover:text-amber-300 hover:border-stone-700 transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </header>
 
         {/* Main view */}
@@ -327,6 +363,22 @@ export default function App() {
             setTab('settings');
           }}
           onCancel={() => setSettingsPinPrompt(false)}
+        />
+      )}
+
+      {/* Parental PIN prompt for Logout */}
+      {logoutPinPrompt && (
+        <ParentalPinModal
+          title="Sair da conta"
+          description="Digite o PIN dos pais para sair da conta."
+          expectedHash={settings.parentalPinHash}
+          onSuccess={() => {
+            setLogoutPinPrompt(false);
+            logoutLocalAccount();
+            setAuthSession(null);
+            setTab('home');
+          }}
+          onCancel={() => setLogoutPinPrompt(false)}
         />
       )}
 

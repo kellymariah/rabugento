@@ -73,3 +73,15 @@ export interface SessionRecord {
   endedAt: number;
   isDemoMode: boolean;
 }
+
+export interface LocalAccount {
+  email: string;
+  passwordHash: string;
+  salt: string;
+  createdAt: number;
+}
+
+export interface AuthSession {
+  email: string;
+  loggedInAt: number;
+}
