@@ -203,7 +203,10 @@ export default function App() {
 
     const targetEmail = activeSession.ownerEmail ?? authSession?.email;
     const latestHistory = loadHistory(targetEmail);
-    const nextHistory = [record, ...latestHistory];
+    const nextHistory = [
+      record,
+      ...latestHistory.filter((item) => item.id !== record.id),
+    ];
     saveHistory(nextHistory, targetEmail);
     if (targetEmail === authSession?.email) {
       setHistory(nextHistory);
