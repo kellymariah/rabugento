@@ -14,8 +14,10 @@ import {
 import { startAppGuard, stopAppGuard } from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
+  loadActiveSession,
   loadHistory,
   loadSettings,
+  saveActiveSession,
   saveHistory,
   saveSettings,
 } from './services/storage';
@@ -32,12 +34,22 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [settings, setSettings] = useState<RabugentoSettings>(() => loadSettings());
   const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
-  const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => {
+    const currentSettings = loadSettings();
+    if (currentSettings.parentalLockEnabled && currentSettings.parentalPinHash) {
+      return loadActiveSession();
+    }
+    saveActiveSession(null);
+    return null;
+  });
   const [lastOutcome, setLastOutcome] = useState<SessionRecord | null>(null);
   const [settingsPinPrompt, setSettingsPinPrompt] = useState(false);
 
   useEffect(() => {
-    void stopAppGuard();
+    if (!activeSession) {
+      void stopAppGuard();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleUpdateSettings = (next: RabugentoSettings) => {
@@ -77,6 +89,9 @@ export default function App() {
     };
 
     setActiveSession(session);
+    if (settings.parentalLockEnabled && settings.parentalPinHash) {
+      saveActiveSession(session);
+    }
     setTab('home');
 
     if (settings.notificationsEnabled && !immediateBlock) {
@@ -101,6 +116,9 @@ export default function App() {
         stopAtMillis: immediateBlock
           ? session.startedAt + requestedSeconds * 1000
           : 0,
+        keepAliveOnSwipe: Boolean(
+          settings.parentalLockEnabled && settings.parentalPinHash
+        ),
         sessionLabel: immediateBlock ? `Bloqueio imediato — ${reasonLabel}` : reasonLabel,
       });
     }
@@ -140,6 +158,7 @@ export default function App() {
     const nextHistory = [record, ...history];
     setHistory(nextHistory);
     saveHistory(nextHistory);
+    saveActiveSession(null);
     setActiveSession(null);
     setLastOutcome(record);
   };

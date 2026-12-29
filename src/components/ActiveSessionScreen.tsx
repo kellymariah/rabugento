@@ -229,6 +229,9 @@ export function ActiveSessionScreen({
           blockBrowsers: settings.blockBrowsers,
           blockNotifications: settings.blockNotifications,
           blockAtMillis: session.startedAt + (ejectOffsetSec - nextOffsetSec) * 1000,
+          keepAliveOnSwipe: Boolean(
+            settings.parentalLockEnabled && settings.parentalPinHash
+          ),
           sessionLabel: session.reasonLabel,
         });
       }

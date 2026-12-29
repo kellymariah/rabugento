@@ -1,7 +1,8 @@
-import type { RabugentoSettings, SessionRecord } from '../types/rabugento';
+import type { ActiveSession, RabugentoSettings, SessionRecord } from '../types/rabugento';
 
 const SETTINGS_KEY = 'rabugento:settings:v1';
 const HISTORY_KEY = 'rabugento:history:v1';
+const ACTIVE_SESSION_KEY = 'rabugento:activeSession:v1';
 
 export const DEFAULT_SETTINGS: RabugentoSettings = {
   warn2DelaySec: 60,
@@ -50,6 +51,37 @@ export function loadHistory(): SessionRecord[] {
 export function saveHistory(records: SessionRecord[]): void {
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(records.slice(0, 60)));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export function loadActiveSession(): ActiveSession | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveSession;
+    if (!parsed || typeof parsed.startedAt !== 'number') return null;
+    if (
+      parsed.immediateBlock &&
+      Date.now() >= parsed.startedAt + parsed.requestedSeconds * 1000
+    ) {
+      localStorage.removeItem(ACTIVE_SESSION_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveSession(session: ActiveSession | null): void {
+  try {
+    if (!session) {
+      localStorage.removeItem(ACTIVE_SESSION_KEY);
+    } else {
+      localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+    }
   } catch {
     // Ignore storage quota issues
   }

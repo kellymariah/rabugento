@@ -28,6 +28,7 @@ public class RabugentoGuardService extends Service {
     public static final String EXTRA_BLOCK_NOTIFICATIONS = "block_notifications";
     public static final String EXTRA_BLOCK_AT = "block_at_millis";
     public static final String EXTRA_STOP_AT = "stop_at_millis";
+    public static final String EXTRA_KEEP_ALIVE_ON_SWIPE = "keep_alive_on_swipe";
     public static final String EXTRA_LABEL = "session_label";
 
     private static final String GUARD_CHANNEL_ID = "rabugento_guard_service";
@@ -40,6 +41,7 @@ public class RabugentoGuardService extends Service {
     private final ArrayList<String> guardedDomains = new ArrayList<>();
     private boolean blockBrowsers = false;
     private boolean blockNotifications = false;
+    private boolean keepAliveOnSwipe = false;
     private boolean vpnStarted = false;
     private boolean notificationsCleared = false;
     private long blockAtMillis = 0L;
@@ -78,6 +80,7 @@ public class RabugentoGuardService extends Service {
 
         blockBrowsers = intent.getBooleanExtra(EXTRA_BLOCK_BROWSERS, false);
         blockNotifications = intent.getBooleanExtra(EXTRA_BLOCK_NOTIFICATIONS, false);
+        keepAliveOnSwipe = intent.getBooleanExtra(EXTRA_KEEP_ALIVE_ON_SWIPE, false);
         blockAtMillis = intent.getLongExtra(EXTRA_BLOCK_AT, System.currentTimeMillis());
         stopAtMillis = intent.getLongExtra(EXTRA_STOP_AT, 0L);
         String label = intent.getStringExtra(EXTRA_LABEL);
@@ -117,11 +120,13 @@ public class RabugentoGuardService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Stop guarding and VPN if the user removes Rabugento from Recents so it never
-        // leaves an orphaned blocker with no active session screen to dismiss it.
-        stopVpnBlocker();
-        BlockerState.stop();
-        stopSelf();
+        // Under Parental Lock, keep the foreground blocker and VPN alive so swiping
+        // Rabugento away from Recents cannot bypass the PIN protection.
+        if (!keepAliveOnSwipe) {
+            stopVpnBlocker();
+            BlockerState.stop();
+            stopSelf();
+        }
         super.onTaskRemoved(rootIntent);
     }
 
@@ -184,6 +189,7 @@ public class RabugentoGuardService extends Service {
             Intent vpnIntent = new Intent(this, RabugentoVpnService.class);
             vpnIntent.setAction(RabugentoVpnService.ACTION_START);
             vpnIntent.putStringArrayListExtra(RabugentoVpnService.EXTRA_DOMAINS, guardedDomains);
+            vpnIntent.putExtra(RabugentoVpnService.EXTRA_KEEP_ALIVE_ON_SWIPE, keepAliveOnSwipe);
             startService(vpnIntent);
             vpnStarted = true;
         } catch (Exception ignored) {

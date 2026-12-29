@@ -154,6 +154,7 @@ public class AppBlockerPlugin extends Plugin {
 
         Long blockAt = call.getLong("blockAtMillis", System.currentTimeMillis());
         Long stopAt = call.getLong("stopAtMillis", 0L);
+        boolean keepAliveOnSwipe = Boolean.TRUE.equals(call.getBoolean("keepAliveOnSwipe", false));
         String label = call.getString("sessionLabel", "Sessão ativa");
 
         Intent serviceIntent = new Intent(ctx, RabugentoGuardService.class);
@@ -161,6 +162,7 @@ public class AppBlockerPlugin extends Plugin {
         serviceIntent.putStringArrayListExtra(RabugentoGuardService.EXTRA_DOMAINS, domains);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_BLOCK_BROWSERS, canBlockBrowsers);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_BLOCK_NOTIFICATIONS, canBlockNotifications);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_KEEP_ALIVE_ON_SWIPE, keepAliveOnSwipe);
         serviceIntent.putExtra(
             RabugentoGuardService.EXTRA_BLOCK_AT,
             blockAt != null ? blockAt : System.currentTimeMillis()

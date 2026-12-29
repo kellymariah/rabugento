@@ -26,6 +26,7 @@ public class RabugentoVpnService extends VpnService {
     public static final String ACTION_START = "com.kellymariah.rabugento.VPN_START";
     public static final String ACTION_STOP = "com.kellymariah.rabugento.VPN_STOP";
     public static final String EXTRA_DOMAINS = "blocked_domains";
+    public static final String EXTRA_KEEP_ALIVE_ON_SWIPE = "keep_alive_on_swipe";
 
     private static final String VPN_ADDRESS = "10.215.173.1";
     private static final String VIRTUAL_DNS = "10.215.173.2";
@@ -37,6 +38,7 @@ public class RabugentoVpnService extends VpnService {
     private final Set<String> blockedDomains = new HashSet<>();
     private final Object writeLock = new Object();
     private volatile boolean running = false;
+    private volatile boolean keepAliveOnSwipe = false;
     private ParcelFileDescriptor vpnInterface;
     private Thread readerThread;
     private ExecutorService dnsExecutor;
@@ -49,6 +51,7 @@ public class RabugentoVpnService extends VpnService {
             return START_NOT_STICKY;
         }
 
+        keepAliveOnSwipe = intent.getBooleanExtra(EXTRA_KEEP_ALIVE_ON_SWIPE, false);
         ArrayList<String> domains = intent.getStringArrayListExtra(EXTRA_DOMAINS);
         synchronized (blockedDomains) {
             blockedDomains.clear();
@@ -82,8 +85,10 @@ public class RabugentoVpnService extends VpnService {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        stopVpn();
-        stopSelf();
+        if (!keepAliveOnSwipe) {
+            stopVpn();
+            stopSelf();
+        }
         super.onTaskRemoved(rootIntent);
     }
 

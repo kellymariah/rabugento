@@ -132,6 +132,7 @@ interface AppBlockerPluginInterface {
     blockNotifications: boolean;
     blockAtMillis: number;
     stopAtMillis?: number;
+    keepAliveOnSwipe?: boolean;
     sessionLabel: string;
   }): Promise<{ started: boolean }>;
   stopGuard(): Promise<void>;
@@ -221,6 +222,7 @@ export async function startAppGuard(params: {
   blockNotifications: boolean;
   blockAtMillis: number;
   stopAtMillis?: number;
+  keepAliveOnSwipe?: boolean;
   sessionLabel: string;
 }): Promise<void> {
   if (!isAndroidNative()) return;
@@ -235,6 +237,7 @@ export async function startAppGuard(params: {
       blockNotifications: params.blockNotifications,
       blockAtMillis: params.blockAtMillis,
       stopAtMillis: params.stopAtMillis ?? 0,
+      keepAliveOnSwipe: Boolean(params.keepAliveOnSwipe),
       sessionLabel: params.sessionLabel,
     });
   } catch {
