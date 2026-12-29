@@ -52,9 +52,14 @@ export function saveSettings(settings: RabugentoSettings): void {
   }
 }
 
-export function loadHistory(): SessionRecord[] {
+function historyKeyFor(email?: string | null): string {
+  const normalized = email ? normalizeEmail(email) : '';
+  return normalized ? `${HISTORY_KEY}:${normalized}` : HISTORY_KEY;
+}
+
+export function loadHistory(email?: string | null): SessionRecord[] {
   try {
-    const raw = localStorage.getItem(HISTORY_KEY);
+    const raw = localStorage.getItem(historyKeyFor(email));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as SessionRecord[];
     return Array.isArray(parsed) ? parsed : [];
@@ -63,9 +68,9 @@ export function loadHistory(): SessionRecord[] {
   }
 }
 
-export function saveHistory(records: SessionRecord[]): void {
+export function saveHistory(records: SessionRecord[], email?: string | null): void {
   try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(records.slice(0, 60)));
+    localStorage.setItem(historyKeyFor(email), JSON.stringify(records.slice(0, 60)));
   } catch {
     // Ignore storage quota issues
   }

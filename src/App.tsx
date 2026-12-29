@@ -40,7 +40,9 @@ export default function App() {
     loadAuthSession()
   );
   const [settings, setSettings] = useState<RabugentoSettings>(() => loadSettings());
-  const [history, setHistory] = useState<SessionRecord[]>(() => loadHistory());
+  const [history, setHistory] = useState<SessionRecord[]>(() =>
+    loadHistory(loadAuthSession()?.email)
+  );
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => {
     const currentSettings = loadSettings();
     if (currentSettings.parentalLockEnabled && currentSettings.parentalPinHash) {
@@ -200,7 +202,7 @@ export default function App() {
 
     const nextHistory = [record, ...history];
     setHistory(nextHistory);
-    saveHistory(nextHistory);
+    saveHistory(nextHistory, authSession?.email);
     saveActiveSession(null);
     setActiveSession(null);
     setNativeGuardActive(null);
@@ -209,7 +211,7 @@ export default function App() {
 
   const handleClearHistory = () => {
     setHistory([]);
-    saveHistory([]);
+    saveHistory([], authSession?.email);
   };
 
   const { streak, todayScandals } = useMemo(() => {
@@ -225,6 +227,10 @@ export default function App() {
     ).length;
     return { streak: currentStreak, todayScandals: scandalsToday };
   }, [history]);
+
+  useEffect(() => {
+    setHistory(loadHistory(authSession?.email));
+  }, [authSession?.email]);
 
   const handleLogout = () => {
     if (activeSession) return;
