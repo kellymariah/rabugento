@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, History, LogIn, LogOut, Settings } from 'lucide-react';
+import { Clock, HelpCircle, History, LogIn, LogOut, Settings } from 'lucide-react';
 import type {
   ActiveSession,
   AuthSession,
@@ -27,13 +27,14 @@ import {
 } from './services/storage';
 import { ActiveSessionScreen } from './components/ActiveSessionScreen';
 import { AuthScreen } from './components/AuthScreen';
+import { HelpTab } from './components/HelpTab';
 import { HistoryTab } from './components/HistoryTab';
 import { OutcomeModal } from './components/OutcomeModal';
 import { ParentalPinModal } from './components/ParentalPinModal';
 import { RequestScreen } from './components/RequestScreen';
 import { SettingsTab } from './components/SettingsTab';
 
-type Tab = 'home' | 'history' | 'settings';
+type Tab = 'home' | 'history' | 'help' | 'settings';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
@@ -318,7 +319,7 @@ export default function App() {
           </div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
-              v0.2.1
+              v0.2.2
             </span>
             {!activeSession &&
               (authSession ? (
@@ -367,6 +368,19 @@ export default function App() {
               streak={streak}
               onClearHistory={handleClearHistory}
             />
+          ) : tab === 'help' ? (
+            <HelpTab
+              parentalActive={Boolean(
+                settings.parentalLockEnabled && settings.parentalPinHash
+              )}
+              onGoToSettings={() => {
+                if (settings.parentalLockEnabled && settings.parentalPinHash) {
+                  setSettingsPinPrompt(true);
+                } else {
+                  setTab('settings');
+                }
+              }}
+            />
           ) : (
             <SettingsTab
               settings={settings}
@@ -384,7 +398,7 @@ export default function App() {
           aria-label="Navegação principal"
           className="fixed bottom-0 inset-x-0 bg-[#16131b]/95 backdrop-blur-md border-t border-stone-800/90"
         >
-          <div className="max-w-md mx-auto grid grid-cols-3 py-2 px-4">
+          <div className="max-w-md mx-auto grid grid-cols-4 py-2 px-3">
             <button
               type="button"
               onClick={() => setTab('home')}
@@ -404,6 +418,16 @@ export default function App() {
             >
               <History className="w-5 h-5" />
               Histórico
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('help')}
+              className={`flex flex-col items-center gap-1 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                tab === 'help' ? 'text-amber-400' : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              <HelpCircle className="w-5 h-5" />
+              Ajuda
             </button>
             <button
               type="button"
