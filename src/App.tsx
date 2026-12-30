@@ -308,21 +308,32 @@ export default function App() {
     <div className="min-h-dvh bg-[#110f14] text-stone-100 flex flex-col items-center">
       <div className="w-full max-w-md flex flex-col min-h-dvh px-4 pt-5 pb-24">
         {/* Header */}
-        <header className="flex items-center justify-between mb-5">
-          <div>
-            <h1 className="text-2xl font-black tracking-tight text-amber-400">
-              Rabugento
-            </h1>
-            <p className="text-xs text-stone-400 truncate max-w-[200px]">
+        <header className="flex items-center justify-between gap-2 mb-5">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <h1 className="text-2xl font-black tracking-tight text-amber-400">
+                Rabugento
+              </h1>
+              <span className="text-[10px] font-semibold text-stone-500">v0.2.3</span>
+            </div>
+            <p className="text-xs text-stone-400 truncate max-w-[185px]">
               {authSession ? authSession.email : 'Seu fiscal impaciente de tempo de tela'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
-              v0.2.2
-            </span>
-            {!activeSession &&
-              (authSession ? (
+          {!activeSession && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTab((prev) => (prev === 'help' ? 'home' : 'help'))}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  tab === 'help'
+                    ? 'bg-amber-400 text-stone-950'
+                    : 'bg-amber-400/15 border border-amber-400/50 text-amber-300 hover:bg-amber-400/25'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" /> Ajuda
+              </button>
+              {authSession ? (
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -336,12 +347,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowAuthScreen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 border border-stone-700 text-[11px] font-semibold text-amber-300 hover:border-amber-400/60 transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 border border-stone-700 text-xs font-semibold text-stone-200 hover:border-amber-400/60 transition cursor-pointer"
                 >
-                  <LogIn className="w-3 h-3" /> Entrar
+                  <LogIn className="w-3.5 h-3.5" /> Entrar
                 </button>
-              ))}
-          </div>
+              )}
+            </div>
+          )}
         </header>
 
         {/* Main view */}
