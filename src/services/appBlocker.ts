@@ -27,6 +27,12 @@ export const SOCIAL_APP_PRESETS: SocialAppPreset[] = [
     domains: ['youtube.com', 'youtu.be', 'm.youtube.com'],
   },
   {
+    id: 'discord',
+    label: 'Discord',
+    packages: ['com.discord'],
+    domains: ['discord.com', 'discord.gg', 'discordapp.com'],
+  },
+  {
     id: 'twitter',
     label: 'X (Twitter)',
     packages: ['com.twitter.android'],
@@ -85,12 +91,6 @@ export const SOCIAL_APP_PRESETS: SocialAppPreset[] = [
     label: 'Netflix',
     packages: ['com.netflix.mediaclient'],
     domains: ['netflix.com'],
-  },
-  {
-    id: 'discord',
-    label: 'Discord',
-    packages: ['com.discord'],
-    domains: ['discord.com', 'discord.gg'],
   },
   {
     id: 'telegram',
