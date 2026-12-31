@@ -123,6 +123,7 @@ export type GuardMode = 'no_open' | 'app_time';
 
 export interface NativeGuardStatus {
   active: boolean;
+  sessionId: string;
   mode: GuardMode;
   usedSeconds: number;
   limitSeconds: number;
@@ -147,6 +148,7 @@ interface AppBlockerPluginInterface {
     limitMillis?: number;
     mode?: GuardMode;
     pinHash?: string;
+    sessionId?: string;
     keepAliveOnSwipe?: boolean;
     sessionLabel: string;
   }): Promise<{ started: boolean }>;
@@ -242,6 +244,7 @@ export async function startAppGuard(params: {
   limitMillis?: number;
   mode?: GuardMode;
   pinHash?: string | null;
+  sessionId?: string;
   keepAliveOnSwipe?: boolean;
   sessionLabel: string;
 }): Promise<boolean> {
@@ -260,6 +263,7 @@ export async function startAppGuard(params: {
       limitMillis: params.limitMillis ?? 0,
       mode: params.mode ?? 'no_open',
       pinHash: params.pinHash ?? '',
+      sessionId: params.sessionId ?? '',
       keepAliveOnSwipe: Boolean(params.keepAliveOnSwipe),
       sessionLabel: params.sessionLabel,
     });

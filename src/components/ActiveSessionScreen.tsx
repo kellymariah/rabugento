@@ -98,7 +98,7 @@ export function ActiveSessionScreen({
     if (!isAndroidNative() || !nativeGuardActive) return;
     const poll = async () => {
       const status = await getNativeGuardStatus();
-      if (!status || finishedRef.current) return;
+      if (!status || finishedRef.current || status.sessionId !== session.id) return;
       setNativeUsedSec(status.usedSeconds);
       setNativeViolations(status.violationAttempts);
       if (status.unlockedByPin || status.completed) {
@@ -271,6 +271,7 @@ export function ActiveSessionScreen({
           blockBrowsers: settings.blockBrowsers,
           blockNotifications: settings.blockNotifications,
           blockAtMillis: session.startedAt + (ejectOffsetSec - nextOffsetSec) * 1000,
+          sessionId: session.id,
           keepAliveOnSwipe: Boolean(
             settings.parentalLockEnabled && settings.parentalPinHash
           ),

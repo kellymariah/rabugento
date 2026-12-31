@@ -55,6 +55,7 @@ public class RabugentoGuardService extends Service {
     public static final String EXTRA_LIMIT_MILLIS = "limit_millis";
     public static final String EXTRA_MODE = "guard_mode"; // "no_open" | "app_time"
     public static final String EXTRA_PIN_HASH = "pin_hash";
+    public static final String EXTRA_SESSION_ID = "session_id";
     public static final String EXTRA_KEEP_ALIVE_ON_SWIPE = "keep_alive_on_swipe";
     public static final String EXTRA_LABEL = "session_label";
 
@@ -76,6 +77,7 @@ public class RabugentoGuardService extends Service {
 
     // Shared runtime status readable by AppBlockerPlugin.getGuardStatus()
     public static volatile boolean statusActive = false;
+    public static volatile String statusSessionId = "";
     public static volatile String statusMode = MODE_NO_OPEN;
     public static volatile long statusUsedMillis = 0L;
     public static volatile long statusLimitMillis = 0L;
@@ -145,6 +147,10 @@ public class RabugentoGuardService extends Service {
         if (pinHash != null && pinHash.trim().isEmpty()) {
             pinHash = null;
         }
+        String sessionId = intent.getStringExtra(EXTRA_SESSION_ID);
+        if (sessionId == null) {
+            sessionId = "";
+        }
         blockAtMillis = intent.getLongExtra(EXTRA_BLOCK_AT, System.currentTimeMillis());
         stopAtMillis = intent.getLongExtra(EXTRA_STOP_AT, 0L);
         limitMillis = intent.getLongExtra(EXTRA_LIMIT_MILLIS, 0L);
@@ -180,6 +186,7 @@ public class RabugentoGuardService extends Service {
         }
 
         statusActive = true;
+        statusSessionId = sessionId;
         statusMode = mode;
         statusUsedMillis = 0L;
         statusLimitMillis = limitMillis;

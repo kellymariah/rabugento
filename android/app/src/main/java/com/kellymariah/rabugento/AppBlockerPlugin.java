@@ -166,6 +166,7 @@ public class AppBlockerPlugin extends Plugin {
         Long stopAt = call.getLong("stopAtMillis", 0L);
         Long limitMillis = call.getLong("limitMillis", 0L);
         String pinHash = call.getString("pinHash", "");
+        String sessionId = call.getString("sessionId", "");
         boolean keepAliveOnSwipe = Boolean.TRUE.equals(call.getBoolean("keepAliveOnSwipe", false));
         String label = call.getString("sessionLabel", "Sessão ativa");
 
@@ -177,6 +178,7 @@ public class AppBlockerPlugin extends Plugin {
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_KEEP_ALIVE_ON_SWIPE, keepAliveOnSwipe);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_MODE, mode);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_PIN_HASH, pinHash);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_SESSION_ID, sessionId);
         serviceIntent.putExtra(
             RabugentoGuardService.EXTRA_LIMIT_MILLIS,
             limitMillis != null ? limitMillis : 0L
@@ -201,6 +203,7 @@ public class AppBlockerPlugin extends Plugin {
     public void getGuardStatus(PluginCall call) {
         JSObject result = new JSObject();
         result.put("active", RabugentoGuardService.statusActive);
+        result.put("sessionId", RabugentoGuardService.statusSessionId);
         result.put("mode", RabugentoGuardService.statusMode);
         result.put("usedSeconds", (int) (RabugentoGuardService.statusUsedMillis / 1000L));
         result.put("limitSeconds", (int) (RabugentoGuardService.statusLimitMillis / 1000L));

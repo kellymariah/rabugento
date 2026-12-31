@@ -82,7 +82,7 @@ export default function App() {
               activeSession.scandalDelaySec;
 
       void getNativeGuardStatus().then((status) => {
-        if (status) {
+        if (status && status.sessionId === activeSession.id) {
           if (status.unlockedByPin || status.completed) {
             setActiveSession(null);
             saveActiveSession(null);
@@ -90,7 +90,7 @@ export default function App() {
             return;
           }
           if (status.active) {
-            // Native service is already running with accumulated usage — do not restart/reset it
+            // Native service is already running for this session — do not restart/reset it
             setNativeGuardActive(true);
             return;
           }
@@ -107,6 +107,7 @@ export default function App() {
           limitMillis: activeSession.requestedSeconds * 1000,
           mode: sessionMode,
           pinHash: settings.parentalLockEnabled ? settings.parentalPinHash : null,
+          sessionId: activeSession.id,
           keepAliveOnSwipe: Boolean(
             settings.parentalLockEnabled && settings.parentalPinHash
           ),
@@ -218,6 +219,7 @@ export default function App() {
         limitMillis: requestedSeconds * 1000,
         mode: sessionMode,
         pinHash: settings.parentalLockEnabled ? settings.parentalPinHash : null,
+        sessionId: session.id,
         keepAliveOnSwipe: Boolean(
           settings.parentalLockEnabled && settings.parentalPinHash
         ),
