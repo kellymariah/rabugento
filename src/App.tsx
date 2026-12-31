@@ -14,6 +14,7 @@ import {
 } from './services/nativeBridge';
 import {
   getNativeGuardStatus,
+  isAndroidNative,
   startAppGuard,
   stopAppGuard,
 } from './services/appBlocker';
@@ -181,7 +182,15 @@ export default function App() {
     }
     setTab('home');
 
-    if (settings.notificationsEnabled && sessionMode !== 'no_open') {
+    const usesNativeAppTimeGuard =
+      isAndroidNative() &&
+      settings.guardedApps.length > 0 &&
+      sessionMode === 'app_time';
+    if (
+      settings.notificationsEnabled &&
+      sessionMode !== 'no_open' &&
+      !usesNativeAppTimeGuard
+    ) {
       void scheduleNativeSessionAlerts(
         requestedSeconds,
         warn2DelaySec,
