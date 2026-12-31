@@ -134,9 +134,11 @@ public class AppBlockerPlugin extends Plugin {
         boolean blockBrowsers = Boolean.TRUE.equals(call.getBoolean("blockBrowsers", false));
         boolean blockNotifications = Boolean.TRUE.equals(call.getBoolean("blockNotifications", false));
 
+        String mode = call.getString("mode", RabugentoGuardService.MODE_NO_OPEN);
+        boolean hasUsage = hasUsageStatsPermission(ctx);
         boolean needsOverlay = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
         boolean canEjectApps = !packages.isEmpty()
-            && hasUsageStatsPermission(ctx)
+            && hasUsage
             && (!needsOverlay || Settings.canDrawOverlays(ctx));
         boolean canBlockBrowsers = blockBrowsers
             && !domains.isEmpty()
@@ -144,6 +146,14 @@ public class AppBlockerPlugin extends Plugin {
         boolean canBlockNotifications = blockNotifications
             && !packages.isEmpty()
             && hasNotificationListenerPermission(ctx);
+
+        // Mode app_time MUST have UsageStats permission (and packages) to measure foreground usage
+        if (RabugentoGuardService.MODE_APP_TIME.equals(mode) && (packages.isEmpty() || !hasUsage)) {
+            JSObject result = new JSObject();
+            result.put("started", false);
+            call.resolve(result);
+            return;
+        }
 
         if (!canEjectApps && !canBlockBrowsers && !canBlockNotifications) {
             JSObject result = new JSObject();
@@ -155,7 +165,6 @@ public class AppBlockerPlugin extends Plugin {
         Long blockAt = call.getLong("blockAtMillis", System.currentTimeMillis());
         Long stopAt = call.getLong("stopAtMillis", 0L);
         Long limitMillis = call.getLong("limitMillis", 0L);
-        String mode = call.getString("mode", RabugentoGuardService.MODE_NO_OPEN);
         String pinHash = call.getString("pinHash", "");
         boolean keepAliveOnSwipe = Boolean.TRUE.equals(call.getBoolean("keepAliveOnSwipe", false));
         String label = call.getString("sessionLabel", "Sessão ativa");
