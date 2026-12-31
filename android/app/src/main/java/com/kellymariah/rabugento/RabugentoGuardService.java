@@ -1,5 +1,6 @@
 package com.kellymariah.rabugento;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -23,6 +24,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -246,8 +248,11 @@ public class RabugentoGuardService extends Service {
             return;
         }
 
-        String fgPackage = detectForegroundPackage(now);
-        boolean inGuardedApp = fgPackage != null && guardedPackages.contains(fgPackage);
+        boolean screenActive = isScreenInteractiveAndUnlocked();
+        String fgPackage = screenActive ? detectForegroundPackage(now) : null;
+        boolean inGuardedApp = screenActive
+            && fgPackage != null
+            && guardedPackages.contains(fgPackage);
 
         boolean shouldBlockNow;
         if (MODE_APP_TIME.equals(mode)) {
@@ -289,6 +294,15 @@ public class RabugentoGuardService extends Service {
         } else if (overlayView != null) {
             removeOverlay();
         }
+    }
+
+    private boolean isScreenInteractiveAndUnlocked() {
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) {
+            return false;
+        }
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        return km == null || !km.isKeyguardLocked();
     }
 
     private void showBlockOverlay() {
