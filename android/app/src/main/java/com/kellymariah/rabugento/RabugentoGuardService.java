@@ -9,6 +9,7 @@ import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -64,6 +65,12 @@ public class RabugentoGuardService extends Service {
     private static final int CONGRATS_NOTIFICATION_ID = 9002;
     private static final long POLL_INTERVAL_MS = 1000L;
     private static final long ALARM_COOLDOWN_MS = 3500L;
+    private static final String PIN_PREFS_NAME = "rabugento_pin_throttle";
+    private static final String KEY_PIN_ATTEMPTS = "failed_attempts";
+    private static final String KEY_PIN_LOCKED_UNTIL = "locked_until";
+    private static final int PIN_MAX_ATTEMPTS = 5;
+    private static final long PIN_BASE_COOLDOWN_MS = 30_000L;
+    private static final long PIN_MAX_COOLDOWN_MS = 300_000L;
 
     // Shared runtime status readable by AppBlockerPlugin.getGuardStatus()
     public static volatile boolean statusActive = false;
@@ -421,10 +428,26 @@ public class RabugentoGuardService extends Service {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ));
                 unlockBtn.setOnClickListener(v -> {
+                    SharedPreferences prefs = getSharedPreferences(PIN_PREFS_NAME, MODE_PRIVATE);
+                    long nowMs = System.currentTimeMillis();
+                    long lockedUntil = prefs.getLong(KEY_PIN_LOCKED_UNTIL, 0L);
+                    if (nowMs < lockedUntil) {
+                        long waitSec = Math.max(1L, (lockedUntil - nowMs + 999L) / 1000L);
+                        if (overlayErrorText != null) {
+                            overlayErrorText.setText("Muitas tentativas. Aguarde " + waitSec + "s.");
+                            overlayErrorText.setVisibility(View.VISIBLE);
+                        }
+                        return;
+                    }
+
                     String entered = overlayPinInput != null
                         ? overlayPinInput.getText().toString().trim()
                         : "";
                     if (verifyPinHash(entered, pinHash)) {
+                        prefs.edit()
+                            .putInt(KEY_PIN_ATTEMPTS, 0)
+                            .putLong(KEY_PIN_LOCKED_UNTIL, 0L)
+                            .apply();
                         statusUnlockedByPin = true;
                         isRunning = false;
                         statusActive = false;
@@ -434,7 +457,27 @@ public class RabugentoGuardService extends Service {
                         BlockerState.stop();
                         stopSelf();
                     } else if (overlayErrorText != null) {
-                        overlayErrorText.setText("PIN incorreto! Tente novamente.");
+                        int attempts = prefs.getInt(KEY_PIN_ATTEMPTS, 0) + 1;
+                        long nextLockUntil = 0L;
+                        if (attempts >= PIN_MAX_ATTEMPTS) {
+                            int exp = Math.min(attempts - PIN_MAX_ATTEMPTS, 4);
+                            long cooldownMs = Math.min(
+                                PIN_MAX_COOLDOWN_MS,
+                                PIN_BASE_COOLDOWN_MS * (1L << exp)
+                            );
+                            nextLockUntil = nowMs + cooldownMs;
+                            long waitSec = Math.max(1L, (cooldownMs + 999L) / 1000L);
+                            overlayErrorText.setText("Muitas tentativas. Aguarde " + waitSec + "s.");
+                        } else {
+                            int remaining = PIN_MAX_ATTEMPTS - attempts;
+                            overlayErrorText.setText(
+                                "PIN incorreto! Restam " + remaining + " tentativa(s)."
+                            );
+                        }
+                        prefs.edit()
+                            .putInt(KEY_PIN_ATTEMPTS, attempts)
+                            .putLong(KEY_PIN_LOCKED_UNTIL, nextLockUntil)
+                            .apply();
                         overlayErrorText.setVisibility(View.VISIBLE);
                         if (overlayPinInput != null) {
                             overlayPinInput.setText("");
