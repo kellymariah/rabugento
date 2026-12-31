@@ -1,13 +1,15 @@
 import {
   BellOff,
-  Flame,
+  Clock,
   Globe,
   HelpCircle,
   KeyRound,
   Lock,
   ShieldAlert,
+  ShieldBan,
   ShieldCheck,
   Smartphone,
+  Sparkles,
 } from 'lucide-react';
 
 interface HelpTabProps {
@@ -27,10 +29,49 @@ export function HelpTab({ parentalActive, onGoToSettings }: HelpTabProps) {
           </h2>
         </div>
         <p className="text-xs text-stone-300 leading-relaxed">
-          O Rabugento vigia o tempo combinado na tela e bloqueia redes sociais, jogos e
-          apps como <strong>Instagram, TikTok, YouTube, Discord e Roblox</strong> quando o
-          limite acaba (ou na hora, no <strong>Bloqueio Imediato</strong>).
+          O Rabugento tem <strong>2 modos principais</strong> para controlar apps como{' '}
+          <strong>Instagram, TikTok, YouTube, Discord e Roblox</strong>. Ele{' '}
+          <strong>só apita e abre a tela de bloqueio por cima</strong> quando alguém tenta
+          abrir um app bloqueado — e envia <strong>parabéns</strong> quando o limite é
+          cumprido!
         </p>
+      </section>
+
+      {/* Os 2 modos */}
+      <section className="rounded-3xl bg-stone-900/80 border border-stone-800 p-5 space-y-3">
+        <h3 className="text-sm font-bold text-stone-100">Os 2 modos do Rabugento</h3>
+
+        <div className="rounded-2xl bg-red-950/35 border border-red-500/35 p-3.5 space-y-1">
+          <div className="flex items-center gap-2 text-xs font-bold text-red-300">
+            <ShieldBan className="w-4 h-4 shrink-0" />
+            1. Tempo sem abrir apps (Bloqueio)
+          </div>
+          <p className="text-xs text-stone-300 leading-relaxed">
+            Deixa os apps escolhidos bloqueados pelo tempo definido. O celular fica em
+            silêncio e <strong>só apita e sobrepõe a tela</strong> se a pessoa tentar abrir
+            um dos apps bloqueados. Ao cumprir o tempo, recebe <strong>parabéns</strong>!
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-amber-400/10 border border-amber-400/35 p-3.5 space-y-1">
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
+            <Clock className="w-4 h-4 shrink-0" />
+            2. Contar tempo de uso dos apps
+          </div>
+          <p className="text-xs text-stone-300 leading-relaxed">
+            Conta o tempo real que a pessoa passa dentro dos apps escolhidos. Se parar
+            dentro do limite, recebe <strong>parabéns</strong>. Se estourar o limite e
+            continuar/tentar abrir o app, o Rabugento <strong>apita e bloqueia por cima</strong>!
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-3 flex items-start gap-2">
+          <Sparkles className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+          <p className="text-xs text-emerald-200 leading-relaxed">
+            <strong>Mensagem de parabéns:</strong> ao concluir o tempo sem estourar o
+            limite, o Rabugento envia notificação e tela de parabéns!
+          </p>
+        </div>
       </section>
 
       {/* PIN / Modo Pais */}
@@ -38,7 +79,7 @@ export function HelpTab({ parentalActive, onGoToSettings }: HelpTabProps) {
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-amber-300 flex items-center gap-2">
             <Lock className="w-4 h-4 shrink-0" />
-            Para que serve o PIN (Modo Pais)?
+            Senha (PIN) para desbloquear e Modo Pais
           </h3>
           {parentalActive && (
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
@@ -48,30 +89,23 @@ export function HelpTab({ parentalActive, onGoToSettings }: HelpTabProps) {
         </div>
 
         <p className="text-xs text-stone-300 leading-relaxed">
-          <strong>Sim, o PIN bloqueia e impede a criança de desbloquear o app.</strong>{' '}
-          Quando o Modo Pais está ativo, o PIN é obrigatório para:
+          <strong>O PIN bloqueia e impede a criança de desbloquear o app.</strong> Quando
+          ativo, a senha PIN é obrigatória para:
         </p>
 
         <ul className="space-y-2 text-xs text-stone-300">
           <li className="flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
             <span>
-              <strong>Abrir os Ajustes:</strong> ninguém muda os apps vigiados, sons ou
-              permissões sem o PIN.
+              <strong>Desbloquear pela tela por cima do app:</strong> na própria tela de
+              bloqueio aparece o campo para os pais digitarem o PIN e liberar na hora.
             </span>
           </li>
           <li className="flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
             <span>
-              <strong>Encerrar antes da hora:</strong> a criança não consegue cancelar um
-              bloqueio ativo nem fechar o vigia pelos apps Recentes.
-            </span>
-          </li>
-          <li className="flex items-start gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
-            <span>
-              <strong>Proteção contra chute:</strong> se alguém errar o PIN várias vezes,
-              o app bloqueia novas tentativas temporariamente.
+              <strong>Abrir os Ajustes ou encerrar antes da hora:</strong> ninguém muda os
+              apps bloqueados nem cancela o tempo sem o PIN.
             </span>
           </li>
         </ul>
@@ -82,11 +116,9 @@ export function HelpTab({ parentalActive, onGoToSettings }: HelpTabProps) {
             Como evita a criança criar o PIN no lugar dos pais?
           </div>
           <p className="text-[11px] text-stone-400 leading-relaxed">
-            Para criar a <strong>Conta dos Pais</strong> (e-mail + senha) é preciso passar
-            pela verificação de responsável. Depois que a conta dos pais é vinculada ao
-            PIN, ninguém consegue criar outra conta por cima — e se os pais esquecerem o
-            PIN de 4 dígitos, podem destravar usando{' '}
-            <strong>&ldquo;Esqueci o PIN (usar senha dos pais)&rdquo;</strong>.
+            Criar a <strong>Conta dos Pais</strong> exige verificação de responsável. Uma
+            vez vinculada, ninguém cria outra conta por cima, e os pais podem recuperar o
+            PIN usando a senha da conta se esquecerem.
           </p>
         </div>
 
@@ -97,67 +129,41 @@ export function HelpTab({ parentalActive, onGoToSettings }: HelpTabProps) {
         >
           {parentalActive
             ? 'Abrir Ajustes do Modo Pais (pede PIN)'
-            : 'Configurar PIN em Ajustes'}
+            : 'Configurar senha PIN em Ajustes'}
         </button>
-      </section>
-
-      {/* 3 avisos + Bloqueio Imediato */}
-      <section className="rounded-3xl bg-stone-900/80 border border-stone-800 p-5 space-y-3">
-        <h3 className="text-sm font-bold text-stone-100 flex items-center gap-2">
-          <Flame className="w-4 h-4 text-orange-400 shrink-0" />
-          Os 3 avisos e o Bloqueio Imediato
-        </h3>
-
-        <div className="space-y-2 text-xs text-stone-300 leading-relaxed">
-          <div className="rounded-2xl bg-stone-950/60 border border-stone-800/80 p-3">
-            <span className="font-bold text-amber-300">1º aviso (tempo acabou):</span>{' '}
-            vibração leve avisando que o combinado terminou.
-          </div>
-          <div className="rounded-2xl bg-stone-950/60 border border-stone-800/80 p-3">
-            <span className="font-bold text-orange-400">2º aviso (insistência):</span>{' '}
-            vibração mais forte e bronca do Rabugento.
-          </div>
-          <div className="rounded-2xl bg-stone-950/60 border border-stone-800/80 p-3">
-            <span className="font-bold text-red-400">3º aviso (ESCÂNDALO):</span>{' '}
-            som alto contínuo, vibração forte e expulsão dos apps marcados no Android.
-          </div>
-          <div className="rounded-2xl bg-stone-950/60 border border-red-500/30 p-3">
-            <span className="font-bold text-red-300">Bloqueio Imediato (Modo Foco):</span>{' '}
-            bloqueia na hora os apps, sites e notificações escolhidos pelo tempo pedido,
-            sem esperar o tempo acabar.
-          </div>
-        </div>
       </section>
 
       {/* Permissões Android */}
       <section className="rounded-3xl bg-stone-900/80 border border-stone-800 p-5 space-y-3">
         <h3 className="text-sm font-bold text-stone-100 flex items-center gap-2">
           <Smartphone className="w-4 h-4 text-amber-400 shrink-0" />
-          O que ativar no celular Android
+          Permissões importantes no Android
         </h3>
         <p className="text-xs text-stone-400 leading-relaxed">
-          Em <strong>Ajustes → Fechar outros apps (Android)</strong>, ative uma única vez:
+          Para o Rabugento <strong>sobrepor os apps e tocar o apito</strong> no celular,
+          ative uma única vez em <strong>Ajustes → Fechar outros apps</strong>:
         </p>
         <ul className="space-y-2 text-xs text-stone-300">
           <li className="flex items-start gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
             <span>
-              <strong>Acesso de Uso + Sobrepor apps:</strong> detecta quando Instagram,
-              TikTok, Discord etc. abrem e fecha na hora.
+              <strong>1. Acesso de Uso + 2. Exibir sobre outros apps:</strong> obrigatórias
+              para detectar quando um app bloqueado abre e jogar a tela do Rabugento por
+              cima com apito.
             </span>
           </li>
           <li className="flex items-start gap-2">
             <Globe className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
             <span>
-              <strong>VPN Local:</strong> bloqueia os sites das redes escolhidas nos
-              navegadores (Chrome, Firefox, Samsung Internet) sem servidor externo.
+              <strong>3. VPN Local:</strong> bloqueia os sites das redes escolhidas no
+              navegador (Chrome, Firefox, Samsung Internet).
             </span>
           </li>
           <li className="flex items-start gap-2">
             <BellOff className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
             <span>
-              <strong>Acesso a Notificações:</strong> silencia alertas dos apps bloqueados
-              enquanto o bloqueio estiver ativo.
+              <strong>4. Acesso a Notificações:</strong> silencia alertas dos apps
+              bloqueados enquanto durar o bloqueio.
             </span>
           </li>
         </ul>

@@ -154,6 +154,9 @@ public class AppBlockerPlugin extends Plugin {
 
         Long blockAt = call.getLong("blockAtMillis", System.currentTimeMillis());
         Long stopAt = call.getLong("stopAtMillis", 0L);
+        Long limitMillis = call.getLong("limitMillis", 0L);
+        String mode = call.getString("mode", RabugentoGuardService.MODE_NO_OPEN);
+        String pinHash = call.getString("pinHash", "");
         boolean keepAliveOnSwipe = Boolean.TRUE.equals(call.getBoolean("keepAliveOnSwipe", false));
         String label = call.getString("sessionLabel", "Sessão ativa");
 
@@ -163,6 +166,12 @@ public class AppBlockerPlugin extends Plugin {
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_BLOCK_BROWSERS, canBlockBrowsers);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_BLOCK_NOTIFICATIONS, canBlockNotifications);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_KEEP_ALIVE_ON_SWIPE, keepAliveOnSwipe);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_MODE, mode);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_PIN_HASH, pinHash);
+        serviceIntent.putExtra(
+            RabugentoGuardService.EXTRA_LIMIT_MILLIS,
+            limitMillis != null ? limitMillis : 0L
+        );
         serviceIntent.putExtra(
             RabugentoGuardService.EXTRA_BLOCK_AT,
             blockAt != null ? blockAt : System.currentTimeMillis()
@@ -177,6 +186,25 @@ public class AppBlockerPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("started", true);
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getGuardStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("active", RabugentoGuardService.statusActive);
+        result.put("mode", RabugentoGuardService.statusMode);
+        result.put("usedSeconds", (int) (RabugentoGuardService.statusUsedMillis / 1000L));
+        result.put("limitSeconds", (int) (RabugentoGuardService.statusLimitMillis / 1000L));
+        result.put("violationAttempts", RabugentoGuardService.statusViolationAttempts);
+        result.put("unlockedByPin", RabugentoGuardService.statusUnlockedByPin);
+        result.put("completed", RabugentoGuardService.statusCompleted);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void testWhistle(PluginCall call) {
+        RabugentoGuardService.playWhistleAndVibrate(getContext());
+        call.resolve();
     }
 
     @PluginMethod

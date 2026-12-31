@@ -46,17 +46,17 @@ export function OutcomeModal({ record, onClose }: OutcomeModalProps) {
         <div className="space-y-1.5">
           <h3 className="text-xl font-bold text-stone-100">
             {isRespected
-              ? 'Milagre! Saiu no prazo.'
+              ? 'Parabéns! Limite cumprido!'
               : isScandal
-                ? 'Que papelão, hein!'
-                : 'Saiu quase na hora…'}
+                ? 'O apito tocou! Passou do limite'
+                : 'Quase lá — atenção ao limite!'}
           </h3>
           <p className="text-sm text-stone-300 leading-snug">
             {isRespected
-              ? 'Nem precisei fazer escândalo dessa vez. Tô quase impressionado.'
+              ? 'Mandou muito bem! Você atingiu o limite certo sem precisar do apito do Rabugento.'
               : isScandal
-                ? 'Teve que ouvir meu escândalo no 3º aviso pra largar a tela. Da próxima vez respeita o limite!'
-                : `Precisei te dar ${record.warningsTriggered} aviso${record.warningsTriggered > 1 ? 's' : ''} vibrando, mas escapou do escândalo por pouco.`}
+                ? 'Você passou do limite e o Rabugento precisou apitar e bloquear o app. Da próxima você consegue!'
+                : `Houve ${record.warningsTriggered} aviso${record.warningsTriggered > 1 ? 's' : ''}, mas você encerrou antes do escândalo.`}
           </p>
         </div>
 

@@ -56,6 +56,8 @@ export interface ActiveSession {
   isDemoMode: boolean;
   /** Immediate focus lock: blocks guarded apps, sites & notifications from second 0 */
   immediateBlock?: boolean;
+  /** Explicit session mode: 'no_open' (tempo sem abrir apps) | 'app_time' (contando tempo dos apps) */
+  mode?: 'no_open' | 'app_time';
   /** Local account email that started this session (null = guest session) */
   ownerEmail?: string | null;
   /** Effective delays in seconds for this session */

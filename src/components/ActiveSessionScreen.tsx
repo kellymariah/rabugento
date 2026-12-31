@@ -18,7 +18,7 @@ import {
   stopVibration,
   triggerVibration,
 } from '../services/nativeBridge';
-import { isAndroidNative, startAppGuard } from '../services/appBlocker';
+import { getNativeGuardStatus, isAndroidNative, startAppGuard } from '../services/appBlocker';
 import { soundEngine } from '../services/soundEngine';
 import { ParentalPinModal } from './ParentalPinModal';
 import { RabugentoMascot } from './RabugentoMascot';
@@ -58,30 +58,64 @@ export function ActiveSessionScreen({
   const [isMutedTemporarily, setIsMutedTemporarily] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
   const [showExitPinModal, setShowExitPinModal] = useState(false);
+  const [nativeUsedSec, setNativeUsedSec] = useState<number>(0);
+  const [nativeViolations, setNativeViolations] = useState<number>(0);
 
   const prevStageRef = useRef<EscalationStage>('watching');
   const holdTimerRef = useRef<number | null>(null);
   const holdStartRef = useRef<number | null>(null);
+  const finishedRef = useRef<boolean>(false);
 
   const warn1At = session.requestedSeconds;
   const warn2At = session.requestedSeconds + session.warn2DelaySec;
   const scandalAt = warn2At + session.scandalDelaySec;
 
-  const isImmediateBlock = Boolean(session.immediateBlock);
+  const isImmediateBlock = Boolean(session.immediateBlock || session.mode === 'no_open');
+  const isNativeAppTime =
+    !isImmediateBlock && isAndroidNative() && nativeGuardActive === true && !session.isDemoMode;
+  const effectiveElapsedSec = isNativeAppTime ? nativeUsedSec : elapsedSec;
   const immediateDone = isImmediateBlock && elapsedSec >= session.requestedSeconds;
 
   const stage: EscalationStage = isImmediateBlock
     ? 'watching'
-    : elapsedSec >= scandalAt
-      ? 'scandal'
-      : elapsedSec >= warn2At
-        ? 'warn2'
-        : elapsedSec >= warn1At
-          ? 'warn1'
-          : 'watching';
+    : isNativeAppTime
+      ? nativeUsedSec >= session.requestedSeconds
+        ? 'scandal'
+        : 'watching'
+      : elapsedSec >= scandalAt
+        ? 'scandal'
+        : elapsedSec >= warn2At
+          ? 'warn2'
+          : elapsedSec >= warn1At
+            ? 'warn1'
+            : 'watching';
 
   const warningsTriggered: 0 | 1 | 2 | 3 =
     stage === 'scandal' ? 3 : stage === 'warn2' ? 2 : stage === 'warn1' ? 1 : 0;
+
+  // Poll native Android guard status (app usage counter, PIN unlock on overlay, completion)
+  useEffect(() => {
+    if (!isAndroidNative() || !nativeGuardActive) return;
+    const poll = async () => {
+      const status = await getNativeGuardStatus();
+      if (!status || finishedRef.current) return;
+      setNativeUsedSec(status.usedSeconds);
+      setNativeViolations(status.violationAttempts);
+      if (status.unlockedByPin || status.completed) {
+        finishedRef.current = true;
+        onFinishSession({
+          actualSeconds:
+            status.mode === 'app_time'
+              ? status.usedSeconds
+              : Math.max(1, Math.floor((Date.now() - session.startedAt) / 1000)),
+          warningsTriggered: status.violationAttempts > 0 ? 1 : 0,
+        });
+      }
+    };
+    void poll();
+    const id = window.setInterval(() => void poll(), 1500);
+    return () => window.clearInterval(id);
+  }, [nativeGuardActive, onFinishSession, session.startedAt]);
 
   // Wall-clock accurate timer
   useEffect(() => {
@@ -126,20 +160,24 @@ export function ActiveSessionScreen({
       buzzResetId = window.setTimeout(() => setIsBuzzing(false), 1600);
     } else if (stage === 'scandal') {
       setIsBuzzing(true);
-      void triggerVibration('scandal');
-      if (!isMutedTemporarily) {
-        soundEngine.startScandal(settings.soundStyle, settings.volume);
+      // When native Android guard is active, RabugentoGuardService plays the native whistle
+      // only when the user tries to open/stay in a blocked app.
+      if (!isNativeAppTime) {
+        void triggerVibration('scandal');
+        if (!isMutedTemporarily) {
+          soundEngine.startScandal(settings.soundStyle, settings.volume);
+        }
+        scandalVibInterval = window.setInterval(() => {
+          void triggerVibration('scandal');
+        }, 2200);
       }
       if (settings.notificationsEnabled) {
         void sendAlertNotification(
-          'RABUGENTO — MODO ESCÂNDALO!',
-          'CHEGA DE TELA! Fecha isso AGORA!',
+          'RABUGENTO — LIMITE ATINGIDO!',
+          'Seu tempo nos apps acabou! Se abrir um app bloqueado, o apito toca.',
           103
         );
       }
-      scandalVibInterval = window.setInterval(() => {
-        void triggerVibration('scandal');
-      }, 2200);
     }
 
     return () => {
@@ -272,9 +310,12 @@ export function ActiveSessionScreen({
     setHoldProgress(0);
   };
 
-  const remainingSec = Math.max(0, session.requestedSeconds - elapsedSec);
-  const overtimeSec = Math.max(0, elapsedSec - session.requestedSeconds);
-  const progressRatio = Math.min(1, elapsedSec / Math.max(1, session.requestedSeconds));
+  const remainingSec = Math.max(0, session.requestedSeconds - effectiveElapsedSec);
+  const overtimeSec = Math.max(0, effectiveElapsedSec - session.requestedSeconds);
+  const progressRatio = Math.min(
+    1,
+    effectiveElapsedSec / Math.max(1, session.requestedSeconds)
+  );
 
   const ringRadius = 92;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -307,9 +348,10 @@ export function ActiveSessionScreen({
       }`}
     >
       {/* Top status bar */}
-      <div className="flex items-center justify-between text-xs">
-        <span className="px-3 py-1 rounded-full bg-stone-900/80 border border-stone-700/70 text-stone-300 font-medium">
-          {session.reasonLabel}
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="px-3 py-1 rounded-full bg-stone-900/80 border border-stone-700/70 text-stone-300 font-medium truncate">
+          {isImmediateBlock ? 'Sem abrir apps' : 'Contando uso'} • {session.reasonLabel}
+          {nativeViolations > 0 ? ` • ${nativeViolations}x bloqueado` : ''}
         </span>
 
         {stage === 'scandal' ? (
