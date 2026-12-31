@@ -286,6 +286,8 @@ public class RabugentoGuardService extends Service {
                 lastAlarmAtMillis = now;
                 playWhistleAndVibrate(this);
             }
+        } else if (overlayView != null) {
+            removeOverlay();
         }
     }
 
