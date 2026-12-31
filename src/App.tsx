@@ -12,7 +12,11 @@ import {
   cancelNativeSessionAlerts,
   scheduleNativeSessionAlerts,
 } from './services/nativeBridge';
-import { startAppGuard, stopAppGuard } from './services/appBlocker';
+import {
+  getNativeGuardStatus,
+  startAppGuard,
+  stopAppGuard,
+} from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
   getFallbackParentEmail,
@@ -75,27 +79,43 @@ export default function App() {
             : activeSession.requestedSeconds +
               activeSession.warn2DelaySec +
               activeSession.scandalDelaySec;
-      void startAppGuard({
-        selectedAppIds: settings.guardedApps,
-        blockBrowsers: settings.blockBrowsers,
-        blockNotifications: settings.blockNotifications,
-        blockAtMillis: activeSession.startedAt + ejectOffsetSec * 1000,
-        stopAtMillis:
-          sessionMode === 'no_open'
-            ? activeSession.startedAt + activeSession.requestedSeconds * 1000
-            : 0,
-        limitMillis: activeSession.requestedSeconds * 1000,
-        mode: sessionMode,
-        pinHash: settings.parentalLockEnabled ? settings.parentalPinHash : null,
-        keepAliveOnSwipe: Boolean(
-          settings.parentalLockEnabled && settings.parentalPinHash
-        ),
-        sessionLabel:
-          sessionMode === 'no_open'
-            ? `Sem abrir apps — ${activeSession.reasonLabel}`
-            : `Contando tempo — ${activeSession.reasonLabel}`,
-      }).then((started) => {
-        setNativeGuardActive(started);
+
+      void getNativeGuardStatus().then((status) => {
+        if (status) {
+          if (status.unlockedByPin || status.completed) {
+            setActiveSession(null);
+            saveActiveSession(null);
+            setNativeGuardActive(false);
+            return;
+          }
+          if (status.active) {
+            // Native service is already running with accumulated usage — do not restart/reset it
+            setNativeGuardActive(true);
+            return;
+          }
+        }
+        void startAppGuard({
+          selectedAppIds: settings.guardedApps,
+          blockBrowsers: settings.blockBrowsers,
+          blockNotifications: settings.blockNotifications,
+          blockAtMillis: activeSession.startedAt + ejectOffsetSec * 1000,
+          stopAtMillis:
+            sessionMode === 'no_open'
+              ? activeSession.startedAt + activeSession.requestedSeconds * 1000
+              : 0,
+          limitMillis: activeSession.requestedSeconds * 1000,
+          mode: sessionMode,
+          pinHash: settings.parentalLockEnabled ? settings.parentalPinHash : null,
+          keepAliveOnSwipe: Boolean(
+            settings.parentalLockEnabled && settings.parentalPinHash
+          ),
+          sessionLabel:
+            sessionMode === 'no_open'
+              ? `Sem abrir apps — ${activeSession.reasonLabel}`
+              : `Contando tempo — ${activeSession.reasonLabel}`,
+        }).then((started) => {
+          setNativeGuardActive(started);
+        });
       });
     } else {
       setNativeGuardActive(false);
