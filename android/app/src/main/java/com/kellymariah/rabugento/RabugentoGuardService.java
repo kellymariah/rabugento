@@ -247,10 +247,19 @@ public class RabugentoGuardService extends Service {
             removeOverlay();
             stopVpnBlocker();
             BlockerState.stop();
-            sendCongratsNotification(
-                "Parabéns! Meta cumprida no Rabugento",
-                "Você cumpriu o tempo combinado sem abrir os apps bloqueados!"
-            );
+            if (statusViolationAttempts == 0) {
+                sendCongratsNotification(
+                    "Parabéns! Meta cumprida no Rabugento",
+                    "Você cumpriu o tempo combinado sem abrir os apps bloqueados!"
+                );
+            } else {
+                sendCongratsNotification(
+                    "Tempo encerrado no Rabugento",
+                    "O bloqueio terminou. Houve "
+                        + statusViolationAttempts
+                        + " tentativa(s) de abrir app bloqueado."
+                );
+            }
             stopSelf();
             return;
         }
