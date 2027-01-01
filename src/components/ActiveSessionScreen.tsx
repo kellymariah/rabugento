@@ -108,7 +108,12 @@ export function ActiveSessionScreen({
             status.mode === 'app_time'
               ? status.usedSeconds
               : Math.max(1, Math.floor((Date.now() - session.startedAt) / 1000)),
-          warningsTriggered: status.violationAttempts > 0 ? 1 : 0,
+          warningsTriggered:
+            status.violationAttempts > 0
+              ? status.mode === 'app_time'
+                ? 3
+                : 1
+              : 0,
         });
       }
     };

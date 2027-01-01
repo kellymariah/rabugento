@@ -366,7 +366,7 @@ export default function App() {
               <h1 className="text-2xl font-black tracking-tight text-amber-400">
                 Rabugento
               </h1>
-              <span className="text-[10px] font-semibold text-stone-500">v0.3.0</span>
+              <span className="text-[10px] font-semibold text-stone-500">v0.3.1</span>
             </div>
             <p className="text-xs text-stone-400 truncate max-w-[185px]">
               {authSession ? authSession.email : 'Seu fiscal impaciente de tempo de tela'}

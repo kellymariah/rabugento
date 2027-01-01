@@ -162,9 +162,9 @@ public class AppBlockerPlugin extends Plugin {
             return;
         }
 
-        Long blockAt = call.getLong("blockAtMillis", System.currentTimeMillis());
-        Long stopAt = call.getLong("stopAtMillis", 0L);
-        Long limitMillis = call.getLong("limitMillis", 0L);
+        long blockAt = readLong(call, "blockAtMillis", System.currentTimeMillis());
+        long stopAt = readLong(call, "stopAtMillis", 0L);
+        long limitMillis = readLong(call, "limitMillis", 0L);
         String pinHash = call.getString("pinHash", "");
         String sessionId = call.getString("sessionId", "");
         boolean keepAliveOnSwipe = Boolean.TRUE.equals(call.getBoolean("keepAliveOnSwipe", false));
@@ -179,18 +179,9 @@ public class AppBlockerPlugin extends Plugin {
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_MODE, mode);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_PIN_HASH, pinHash);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_SESSION_ID, sessionId);
-        serviceIntent.putExtra(
-            RabugentoGuardService.EXTRA_LIMIT_MILLIS,
-            limitMillis != null ? limitMillis : 0L
-        );
-        serviceIntent.putExtra(
-            RabugentoGuardService.EXTRA_BLOCK_AT,
-            blockAt != null ? blockAt : System.currentTimeMillis()
-        );
-        serviceIntent.putExtra(
-            RabugentoGuardService.EXTRA_STOP_AT,
-            stopAt != null ? stopAt : 0L
-        );
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_LIMIT_MILLIS, limitMillis);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_BLOCK_AT, blockAt);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_STOP_AT, stopAt);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_LABEL, label);
 
         ContextCompat.startForegroundService(ctx, serviceIntent);
@@ -248,6 +239,21 @@ public class AppBlockerPlugin extends Plugin {
             }
         }
         return out;
+    }
+
+    private long readLong(PluginCall call, String key, long defaultValue) {
+        Object raw = call.getData() != null ? call.getData().opt(key) : null;
+        if (raw instanceof Number) {
+            return ((Number) raw).longValue();
+        }
+        if (raw instanceof String) {
+            try {
+                return Long.parseLong((String) raw);
+            } catch (NumberFormatException ignored) {
+                return defaultValue;
+            }
+        }
+        return defaultValue;
     }
 
     private boolean isPackageInstalled(PackageManager pm, String packageName) {
