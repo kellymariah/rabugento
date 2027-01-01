@@ -272,7 +272,7 @@ public class RabugentoGuardService extends Service {
 
         boolean shouldBlockNow;
         if (MODE_APP_TIME.equals(mode)) {
-            if (inGuardedApp) {
+            if (inGuardedApp && overlayView == null) {
                 usedMillis += POLL_INTERVAL_MS;
                 statusUsedMillis = usedMillis;
             }
