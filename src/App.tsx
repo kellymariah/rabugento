@@ -12,7 +12,12 @@ import {
   cancelNativeSessionAlerts,
   scheduleNativeSessionAlerts,
 } from './services/nativeBridge';
-import { startAppGuard, stopAppGuard } from './services/appBlocker';
+import {
+  getNativeGuardStatus,
+  isAndroidNative,
+  startAppGuard,
+  stopAppGuard,
+} from './services/appBlocker';
 import { soundEngine } from './services/soundEngine';
 import {
   getFallbackParentEmail,
@@ -65,29 +70,54 @@ export default function App() {
       return;
     }
     if (settings.guardedApps.length > 0) {
-      const ejectOffsetSec = activeSession.immediateBlock
-        ? 0
-        : settings.ejectStage === 'warn1'
-          ? activeSession.requestedSeconds
-          : activeSession.requestedSeconds +
-            activeSession.warn2DelaySec +
-            activeSession.scandalDelaySec;
-      void startAppGuard({
-        selectedAppIds: settings.guardedApps,
-        blockBrowsers: settings.blockBrowsers,
-        blockNotifications: settings.blockNotifications,
-        blockAtMillis: activeSession.startedAt + ejectOffsetSec * 1000,
-        stopAtMillis: activeSession.immediateBlock
-          ? activeSession.startedAt + activeSession.requestedSeconds * 1000
-          : 0,
-        keepAliveOnSwipe: Boolean(
-          settings.parentalLockEnabled && settings.parentalPinHash
-        ),
-        sessionLabel: activeSession.immediateBlock
-          ? `Bloqueio imediato — ${activeSession.reasonLabel}`
-          : activeSession.reasonLabel,
-      }).then((started) => {
-        setNativeGuardActive(started);
+      const sessionMode =
+        activeSession.mode ?? (activeSession.immediateBlock ? 'no_open' : 'app_time');
+      const ejectOffsetSec =
+        sessionMode === 'no_open'
+          ? 0
+          : settings.ejectStage === 'warn1'
+            ? activeSession.requestedSeconds
+            : activeSession.requestedSeconds +
+              activeSession.warn2DelaySec +
+              activeSession.scandalDelaySec;
+
+      void getNativeGuardStatus().then((status) => {
+        if (status && status.sessionId === activeSession.id) {
+          if (status.unlockedByPin || status.completed) {
+            setActiveSession(null);
+            saveActiveSession(null);
+            setNativeGuardActive(false);
+            return;
+          }
+          if (status.active) {
+            // Native service is already running for this session — do not restart/reset it
+            setNativeGuardActive(true);
+            return;
+          }
+        }
+        void startAppGuard({
+          selectedAppIds: settings.guardedApps,
+          blockBrowsers: settings.blockBrowsers,
+          blockNotifications: settings.blockNotifications,
+          blockAtMillis: activeSession.startedAt + ejectOffsetSec * 1000,
+          stopAtMillis:
+            sessionMode === 'no_open'
+              ? activeSession.startedAt + activeSession.requestedSeconds * 1000
+              : 0,
+          limitMillis: activeSession.requestedSeconds * 1000,
+          mode: sessionMode,
+          pinHash: settings.parentalLockEnabled ? settings.parentalPinHash : null,
+          sessionId: activeSession.id,
+          keepAliveOnSwipe: Boolean(
+            settings.parentalLockEnabled && settings.parentalPinHash
+          ),
+          sessionLabel:
+            sessionMode === 'no_open'
+              ? `Sem abrir apps — ${activeSession.reasonLabel}`
+              : `Contando tempo — ${activeSession.reasonLabel}`,
+        }).then((started) => {
+          setNativeGuardActive(started);
+        });
       });
     } else {
       setNativeGuardActive(false);
@@ -116,18 +146,22 @@ export default function App() {
     reasonLabel,
     isDemoMode,
     immediateBlock = false,
+    mode,
   }: {
     requestedSeconds: number;
     reasonId: ReasonId;
     reasonLabel: string;
     isDemoMode: boolean;
     immediateBlock?: boolean;
+    mode?: 'no_open' | 'app_time';
   }) => {
     // Unlock Web Audio API on this user gesture so the 3rd-warning scandal plays reliably
     soundEngine.unlock();
 
     const warn2DelaySec = isDemoMode ? 5 : settings.warn2DelaySec;
     const scandalDelaySec = isDemoMode ? 5 : settings.scandalDelaySec;
+    const sessionMode: 'no_open' | 'app_time' =
+      mode ?? (immediateBlock ? 'no_open' : 'app_time');
 
     const session: ActiveSession = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -136,7 +170,8 @@ export default function App() {
       requestedSeconds,
       startedAt: Date.now(),
       isDemoMode,
-      immediateBlock,
+      immediateBlock: sessionMode === 'no_open',
+      mode: sessionMode,
       ownerEmail: authSession?.email ?? null,
       warn2DelaySec,
       scandalDelaySec,
@@ -148,7 +183,15 @@ export default function App() {
     }
     setTab('home');
 
-    if (settings.notificationsEnabled && !immediateBlock) {
+    const usesNativeAppTimeGuard =
+      isAndroidNative() &&
+      settings.guardedApps.length > 0 &&
+      sessionMode === 'app_time';
+    if (
+      settings.notificationsEnabled &&
+      sessionMode !== 'no_open' &&
+      !usesNativeAppTimeGuard
+    ) {
       void scheduleNativeSessionAlerts(
         requestedSeconds,
         warn2DelaySec,
@@ -157,24 +200,33 @@ export default function App() {
     }
 
     if (settings.guardedApps.length > 0) {
-      const ejectOffsetSec = immediateBlock
-        ? 0
-        : settings.ejectStage === 'warn1'
-          ? requestedSeconds
-          : requestedSeconds + warn2DelaySec + scandalDelaySec;
+      const ejectOffsetSec =
+        sessionMode === 'no_open'
+          ? 0
+          : settings.ejectStage === 'warn1'
+            ? requestedSeconds
+            : requestedSeconds + warn2DelaySec + scandalDelaySec;
       setNativeGuardActive(null);
       void startAppGuard({
         selectedAppIds: settings.guardedApps,
         blockBrowsers: settings.blockBrowsers,
         blockNotifications: settings.blockNotifications,
         blockAtMillis: session.startedAt + ejectOffsetSec * 1000,
-        stopAtMillis: immediateBlock
-          ? session.startedAt + requestedSeconds * 1000
-          : 0,
+        stopAtMillis:
+          sessionMode === 'no_open'
+            ? session.startedAt + requestedSeconds * 1000
+            : 0,
+        limitMillis: requestedSeconds * 1000,
+        mode: sessionMode,
+        pinHash: settings.parentalLockEnabled ? settings.parentalPinHash : null,
+        sessionId: session.id,
         keepAliveOnSwipe: Boolean(
           settings.parentalLockEnabled && settings.parentalPinHash
         ),
-        sessionLabel: immediateBlock ? `Bloqueio imediato — ${reasonLabel}` : reasonLabel,
+        sessionLabel:
+          sessionMode === 'no_open'
+            ? `Sem abrir apps — ${reasonLabel}`
+            : `Contando tempo — ${reasonLabel}`,
       }).then((started) => {
         setNativeGuardActive(started);
       });
@@ -308,21 +360,32 @@ export default function App() {
     <div className="min-h-dvh bg-[#110f14] text-stone-100 flex flex-col items-center">
       <div className="w-full max-w-md flex flex-col min-h-dvh px-4 pt-5 pb-24">
         {/* Header */}
-        <header className="flex items-center justify-between mb-5">
-          <div>
-            <h1 className="text-2xl font-black tracking-tight text-amber-400">
-              Rabugento
-            </h1>
-            <p className="text-xs text-stone-400 truncate max-w-[200px]">
+        <header className="flex items-center justify-between gap-2 mb-5">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <h1 className="text-2xl font-black tracking-tight text-amber-400">
+                Rabugento
+              </h1>
+              <span className="text-[10px] font-semibold text-stone-500">v0.3.0</span>
+            </div>
+            <p className="text-xs text-stone-400 truncate max-w-[185px]">
               {authSession ? authSession.email : 'Seu fiscal impaciente de tempo de tela'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-900 border border-stone-800 text-stone-300">
-              v0.2.2
-            </span>
-            {!activeSession &&
-              (authSession ? (
+          {!activeSession && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTab((prev) => (prev === 'help' ? 'home' : 'help'))}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  tab === 'help'
+                    ? 'bg-amber-400 text-stone-950'
+                    : 'bg-amber-400/15 border border-amber-400/50 text-amber-300 hover:bg-amber-400/25'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" /> Ajuda
+              </button>
+              {authSession ? (
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -336,12 +399,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowAuthScreen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 border border-stone-700 text-[11px] font-semibold text-amber-300 hover:border-amber-400/60 transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-stone-900 border border-stone-700 text-xs font-semibold text-stone-200 hover:border-amber-400/60 transition cursor-pointer"
                 >
-                  <LogIn className="w-3 h-3" /> Entrar
+                  <LogIn className="w-3.5 h-3.5" /> Entrar
                 </button>
-              ))}
-          </div>
+              )}
+            </div>
+          )}
         </header>
 
         {/* Main view */}

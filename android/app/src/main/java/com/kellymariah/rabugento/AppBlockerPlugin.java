@@ -134,9 +134,11 @@ public class AppBlockerPlugin extends Plugin {
         boolean blockBrowsers = Boolean.TRUE.equals(call.getBoolean("blockBrowsers", false));
         boolean blockNotifications = Boolean.TRUE.equals(call.getBoolean("blockNotifications", false));
 
+        String mode = call.getString("mode", RabugentoGuardService.MODE_NO_OPEN);
+        boolean hasUsage = hasUsageStatsPermission(ctx);
         boolean needsOverlay = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
         boolean canEjectApps = !packages.isEmpty()
-            && hasUsageStatsPermission(ctx)
+            && hasUsage
             && (!needsOverlay || Settings.canDrawOverlays(ctx));
         boolean canBlockBrowsers = blockBrowsers
             && !domains.isEmpty()
@@ -144,6 +146,14 @@ public class AppBlockerPlugin extends Plugin {
         boolean canBlockNotifications = blockNotifications
             && !packages.isEmpty()
             && hasNotificationListenerPermission(ctx);
+
+        // Mode app_time MUST have UsageStats permission (and packages) to measure foreground usage
+        if (RabugentoGuardService.MODE_APP_TIME.equals(mode) && (packages.isEmpty() || !hasUsage)) {
+            JSObject result = new JSObject();
+            result.put("started", false);
+            call.resolve(result);
+            return;
+        }
 
         if (!canEjectApps && !canBlockBrowsers && !canBlockNotifications) {
             JSObject result = new JSObject();
@@ -154,6 +164,9 @@ public class AppBlockerPlugin extends Plugin {
 
         Long blockAt = call.getLong("blockAtMillis", System.currentTimeMillis());
         Long stopAt = call.getLong("stopAtMillis", 0L);
+        Long limitMillis = call.getLong("limitMillis", 0L);
+        String pinHash = call.getString("pinHash", "");
+        String sessionId = call.getString("sessionId", "");
         boolean keepAliveOnSwipe = Boolean.TRUE.equals(call.getBoolean("keepAliveOnSwipe", false));
         String label = call.getString("sessionLabel", "Sessão ativa");
 
@@ -163,6 +176,13 @@ public class AppBlockerPlugin extends Plugin {
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_BLOCK_BROWSERS, canBlockBrowsers);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_BLOCK_NOTIFICATIONS, canBlockNotifications);
         serviceIntent.putExtra(RabugentoGuardService.EXTRA_KEEP_ALIVE_ON_SWIPE, keepAliveOnSwipe);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_MODE, mode);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_PIN_HASH, pinHash);
+        serviceIntent.putExtra(RabugentoGuardService.EXTRA_SESSION_ID, sessionId);
+        serviceIntent.putExtra(
+            RabugentoGuardService.EXTRA_LIMIT_MILLIS,
+            limitMillis != null ? limitMillis : 0L
+        );
         serviceIntent.putExtra(
             RabugentoGuardService.EXTRA_BLOCK_AT,
             blockAt != null ? blockAt : System.currentTimeMillis()
@@ -177,6 +197,26 @@ public class AppBlockerPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("started", true);
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getGuardStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("active", RabugentoGuardService.statusActive);
+        result.put("sessionId", RabugentoGuardService.statusSessionId);
+        result.put("mode", RabugentoGuardService.statusMode);
+        result.put("usedSeconds", (int) (RabugentoGuardService.statusUsedMillis / 1000L));
+        result.put("limitSeconds", (int) (RabugentoGuardService.statusLimitMillis / 1000L));
+        result.put("violationAttempts", RabugentoGuardService.statusViolationAttempts);
+        result.put("unlockedByPin", RabugentoGuardService.statusUnlockedByPin);
+        result.put("completed", RabugentoGuardService.statusCompleted);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void testWhistle(PluginCall call) {
+        RabugentoGuardService.playWhistleAndVibrate(getContext());
+        call.resolve();
     }
 
     @PluginMethod

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { BellRing, Clock, Flame, Lock, ShieldBan, Smartphone, Volume2, Zap } from 'lucide-react';
 import type { RabugentoSettings, ReasonId } from '../types/rabugento';
 import { REASON_OPTIONS } from '../services/dialogues';
-import { isAndroidNative, SOCIAL_APP_PRESETS } from '../services/appBlocker';
+import { isAndroidNative, SOCIAL_APP_PRESETS, testNativeWhistle } from '../services/appBlocker';
+import { soundEngine } from '../services/soundEngine';
 import { RabugentoMascot } from './RabugentoMascot';
 
 interface RequestScreenProps {
@@ -16,6 +17,7 @@ interface RequestScreenProps {
     reasonLabel: string;
     isDemoMode: boolean;
     immediateBlock?: boolean;
+    mode?: 'no_open' | 'app_time';
   }) => void;
 }
 
@@ -47,6 +49,7 @@ export function RequestScreen({
   const [hoursInput, setHoursInput] = useState<string>('0');
   const [minutesInput, setMinutesInput] = useState<string>('15');
   const [reasonId, setReasonId] = useState<ReasonId>('redes');
+  const [selectedMode, setSelectedMode] = useState<'no_open' | 'app_time'>('no_open');
   const [showAllApps, setShowAllApps] = useState<boolean>(false);
 
   const parentalLocked = Boolean(
@@ -90,25 +93,26 @@ export function RequestScreen({
       ? `${formatDurationLabel(totalMinutes)}?! Vai morar dentro da tela agora? Tá bom, mas passou 1 segundo eu começo a cobrar!`
       : selectedReason.grumpyReply;
 
-  const handleStartNormal = () => {
+  const handleStartSelectedMode = () => {
     if (totalMinutes <= 0) return;
+    if (selectedMode === 'no_open' && settings.guardedApps.length === 0) return;
     onStartSession({
       requestedSeconds: totalMinutes * 60,
       reasonId: selectedReason.id,
       reasonLabel: selectedReason.label,
       isDemoMode: false,
+      immediateBlock: selectedMode === 'no_open',
+      mode: selectedMode,
     });
   };
 
-  const handleStartImmediateBlock = () => {
-    if (totalMinutes <= 0 || settings.guardedApps.length === 0) return;
-    onStartSession({
-      requestedSeconds: totalMinutes * 60,
-      reasonId: selectedReason.id,
-      reasonLabel: selectedReason.label,
-      isDemoMode: false,
-      immediateBlock: true,
-    });
+  const handleTestWhistle = () => {
+    if (isAndroidNative()) {
+      void testNativeWhistle();
+    } else {
+      soundEngine.unlock();
+      soundEngine.previewSound(settings.soundStyle, settings.volume);
+    }
   };
 
   const handleStartDemo = () => {
@@ -117,6 +121,8 @@ export function RequestScreen({
       reasonId: selectedReason.id,
       reasonLabel: `${selectedReason.label} (Teste)`,
       isDemoMode: true,
+      immediateBlock: false,
+      mode: 'app_time',
     });
   };
 
@@ -140,6 +146,49 @@ export function RequestScreen({
           “{speechText}”
         </div>
       </div>
+
+      {/* 2-mode selector */}
+      <section className="rounded-3xl bg-stone-900/80 border border-stone-800 p-4 space-y-3">
+        <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+          Escolha o modo do Rabugento
+        </p>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSelectedMode('no_open')}
+            className={`text-left rounded-2xl p-3 border transition cursor-pointer ${
+              selectedMode === 'no_open'
+                ? 'bg-red-500/15 border-red-400 text-stone-100'
+                : 'bg-stone-800/60 border-stone-700/60 text-stone-400 hover:text-stone-200'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold mb-1">
+              <ShieldBan className="w-4 h-4 text-red-400 shrink-0" />
+              Sem abrir apps
+            </div>
+            <p className="text-[11px] leading-snug opacity-85">
+              Bloqueia agora. Só apita e sobrepõe se tentar abrir.
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedMode('app_time')}
+            className={`text-left rounded-2xl p-3 border transition cursor-pointer ${
+              selectedMode === 'app_time'
+                ? 'bg-amber-400/15 border-amber-400 text-stone-100'
+                : 'bg-stone-800/60 border-stone-700/60 text-stone-400 hover:text-stone-200'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold mb-1">
+              <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+              Contar tempo de app
+            </div>
+            <p className="text-[11px] leading-snug opacity-85">
+              Conta o tempo nos apps. Passou do limite? Apita e bloqueia.
+            </p>
+          </button>
+        </div>
+      </section>
 
       {/* Duration picker */}
       <section className="rounded-3xl bg-stone-900/80 border border-stone-800 p-5 space-y-4">
@@ -365,35 +414,53 @@ export function RequestScreen({
       <div className="space-y-2.5">
         <button
           type="button"
-          onClick={handleStartNormal}
-          disabled={totalMinutes <= 0}
-          className="w-full py-4 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99] text-stone-950 font-bold text-base shadow-lg shadow-amber-500/20 transition cursor-pointer"
+          onClick={handleStartSelectedMode}
+          disabled={
+            totalMinutes <= 0 ||
+            (selectedMode === 'no_open' && settings.guardedApps.length === 0)
+          }
+          className={`w-full py-4 rounded-2xl disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99] font-bold text-base shadow-lg transition flex items-center justify-center gap-2 cursor-pointer ${
+            selectedMode === 'no_open'
+              ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/20'
+              : 'bg-amber-400 hover:bg-amber-300 text-stone-950 shadow-amber-500/20'
+          }`}
         >
-          {totalMinutes > 0
-            ? `Pedir ${formatDurationLabel(totalMinutes)} ao Rabugento`
-            : 'Escolha um tempo acima'}
+          {selectedMode === 'no_open' ? (
+            <>
+              <ShieldBan className="w-4 h-4" />
+              {totalMinutes > 0 && settings.guardedApps.length > 0
+                ? `Bloquear ${settings.guardedApps.length} ${settings.guardedApps.length === 1 ? 'app' : 'apps'} por ${formatDurationLabel(totalMinutes)}`
+                : 'Escolha apps e tempo acima'}
+            </>
+          ) : (
+            <>
+              <Clock className="w-4 h-4" />
+              {totalMinutes > 0
+                ? `Contar ${formatDurationLabel(totalMinutes)} de uso nos apps`
+                : 'Escolha um tempo acima'}
+            </>
+          )}
         </button>
 
-        <button
-          type="button"
-          onClick={handleStartImmediateBlock}
-          disabled={totalMinutes <= 0 || settings.guardedApps.length === 0}
-          className="w-full py-3.5 rounded-2xl bg-red-600/90 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-red-600/20 transition cursor-pointer"
-        >
-          <ShieldBan className="w-4 h-4" />
-          {totalMinutes > 0 && settings.guardedApps.length > 0
-            ? `Bloqueio imediato por ${formatDurationLabel(totalMinutes)} (${settings.guardedApps.length} ${settings.guardedApps.length === 1 ? 'app' : 'apps'})`
-            : 'Selecione apps acima para Bloqueio Imediato'}
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleTestWhistle}
+            className="py-3 rounded-2xl bg-stone-800/80 hover:bg-stone-800 border border-stone-700 text-stone-200 font-medium text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <Volume2 className="w-4 h-4 text-red-400" />
+            Testar apito
+          </button>
 
-        <button
-          type="button"
-          onClick={handleStartDemo}
-          className="w-full py-3 rounded-2xl bg-stone-800/80 hover:bg-stone-800 border border-stone-700 text-stone-200 font-medium text-sm flex items-center justify-center gap-2 transition cursor-pointer"
-        >
-          <Zap className="w-4 h-4 text-amber-400" />
-          Modo teste rápido (5s + avisos a cada 5s)
-        </button>
+          <button
+            type="button"
+            onClick={handleStartDemo}
+            className="py-3 rounded-2xl bg-stone-800/80 hover:bg-stone-800 border border-stone-700 text-stone-200 font-medium text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <Zap className="w-4 h-4 text-amber-400" />
+            Teste rápido (5s)
+          </button>
+        </div>
       </div>
     </div>
   );

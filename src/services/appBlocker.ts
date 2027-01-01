@@ -119,6 +119,19 @@ export interface BlockerPermissions {
   notificationListener: boolean;
 }
 
+export type GuardMode = 'no_open' | 'app_time';
+
+export interface NativeGuardStatus {
+  active: boolean;
+  sessionId: string;
+  mode: GuardMode;
+  usedSeconds: number;
+  limitSeconds: number;
+  violationAttempts: number;
+  unlockedByPin: boolean;
+  completed: boolean;
+}
+
 interface AppBlockerPluginInterface {
   checkPermissions(): Promise<BlockerPermissions>;
   requestUsageStatsPermission(): Promise<void>;
@@ -132,9 +145,15 @@ interface AppBlockerPluginInterface {
     blockNotifications: boolean;
     blockAtMillis: number;
     stopAtMillis?: number;
+    limitMillis?: number;
+    mode?: GuardMode;
+    pinHash?: string;
+    sessionId?: string;
     keepAliveOnSwipe?: boolean;
     sessionLabel: string;
   }): Promise<{ started: boolean }>;
+  getGuardStatus(): Promise<NativeGuardStatus>;
+  testWhistle(): Promise<void>;
   stopGuard(): Promise<void>;
 }
 
@@ -222,6 +241,10 @@ export async function startAppGuard(params: {
   blockNotifications: boolean;
   blockAtMillis: number;
   stopAtMillis?: number;
+  limitMillis?: number;
+  mode?: GuardMode;
+  pinHash?: string | null;
+  sessionId?: string;
   keepAliveOnSwipe?: boolean;
   sessionLabel: string;
 }): Promise<boolean> {
@@ -237,12 +260,34 @@ export async function startAppGuard(params: {
       blockNotifications: params.blockNotifications,
       blockAtMillis: params.blockAtMillis,
       stopAtMillis: params.stopAtMillis ?? 0,
+      limitMillis: params.limitMillis ?? 0,
+      mode: params.mode ?? 'no_open',
+      pinHash: params.pinHash ?? '',
+      sessionId: params.sessionId ?? '',
       keepAliveOnSwipe: Boolean(params.keepAliveOnSwipe),
       sessionLabel: params.sessionLabel,
     });
     return Boolean(res?.started);
   } catch {
     return false;
+  }
+}
+
+export async function getNativeGuardStatus(): Promise<NativeGuardStatus | null> {
+  if (!isAndroidNative()) return null;
+  try {
+    return await AppBlocker.getGuardStatus();
+  } catch {
+    return null;
+  }
+}
+
+export async function testNativeWhistle(): Promise<void> {
+  if (!isAndroidNative()) return;
+  try {
+    await AppBlocker.testWhistle();
+  } catch {
+    // Ignore
   }
 }
 
